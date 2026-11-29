@@ -1368,6 +1368,27 @@ function contactExpediteur(item, contacts) {
 }
 let _envoiId = null;
 let _envoiTpl = null, _envoiIsAbsAnnul = false, _envoiRef = null, _envoiTexteGenere = { subject: "", body: "" };
+// Plusieurs rapports pour un même passage (29/11) : ils partent ensemble, dans un seul mail,
+// une fois tous relus et prêts. Seulement le même passage (même dossier, même n°, passage actif).
+let _envoiGroupe = [];
+const estIntegreMontee = (x) => x.typeRapport === "emargement-montee" || x.typeRapport === "affichage-montee";
+const nomRapportEnvoi = (x) => String(x.libelle || x.formNom || (x.donnees && x.donnees.formNom) || "Rapport").replace(/\s*\(\d+\)$/, "").trim();
+async function groupeDuPassage(r) {
+  const seul = { rapports: [r], bloquants: [] };
+  if (!r.suiviId || r.numPassage == null || r.typeRapport === "absence-annulation" || estIntegreMontee(r)) return seul;
+  let ids = null;
+  try {
+    const sS = await getDoc(doc(db, "suivi", r.suiviId));
+    if (sS.exists()) ids = new Set((Array.isArray(sS.data().passages) ? sS.data().passages : [])
+      .filter(p => p && typeof p === "object" && p.statut !== "annule" && Number(p.num) === Number(r.numPassage) && p.passageId).map(p => p.passageId));
+  } catch(e) { console.warn("groupe du passage non calculé:", e.message); }
+  if (!ids || !ids.size) return seul;
+  const autres = allDocs.filter(x => x.id !== r.id && x.suiviId === r.suiviId && Number(x.numPassage) === Number(r.numPassage)
+    && x.typeRapport !== "absence-annulation" && !estIntegreMontee(x) && x.statut !== "envoye" && x.passageId && ids.has(x.passageId));
+  if (!autres.length) return seul;
+  const tous = [r, ...autres];
+  return { rapports: tous, bloquants: tous.filter(x => x.statut !== "a-traiter" && x.statut !== "archive") };
+}
 
 // Objet et message sont produits par le modèle. Ils sont recomposés quand le
 // statut ou le motif changent, mais jamais par-dessus une retouche manuelle :
@@ -1386,11 +1407,21 @@ function composerTexteEnvoi() {
     ? "Bonjour,\nL'intervention (BC {{bc}}, {{passage}}) n'a pas pu être réalisée.\nConsultez votre espace client : {{lien}}\nCordialement,\nBelledonne Multiservices"
     : "Bonjour,\nVotre rapport (BC {{bc}}, {{passage}}) est disponible.\nConsultez-le ici : {{lien}}\nCordialement,\nBelledonne Multiservices"), vars);
 
+  let bodyFinal = body;
+  if (!_envoiIsAbsAnnul && _envoiGroupe.length > 1) {
+    // Modèle au singulier mis au pluriel (phrases du modèle « rapportClassique » en service)
+    bodyFinal = bodyFinal.replace(/Votre rapport/g, "Vos rapports").replace(/votre rapport/g, "vos rapports")
+      .replace(/Le rapport est/g, "Les rapports sont").replace(/le rapport est/g, "les rapports sont")
+      .replace(/est disponible/g, "sont disponibles").replace(/également disponible\b/g, "également disponibles")
+      .replace(/le rapport/g, "les rapports").replace(/pièce-jointe|pièce jointe/g, "pièces jointes").replace(/Consultez-le\b/g, "Consultez-les");
+    const liste = "Rapports joints :\n" + _envoiGroupe.map(x => "- " + nomRapportEnvoi(x)).join("\n");
+    bodyFinal = /\nCordialement/.test(bodyFinal) ? bodyFinal.replace(/\n+Cordialement/, "\n\n" + liste + "\n\nCordialement") : bodyFinal + "\n\n" + liste;
+  }
   const champSubject = document.getElementById("envoiSubject");
   const champBody = document.getElementById("envoiMsg");
   if (!champSubject.value || champSubject.value === _envoiTexteGenere.subject) champSubject.value = subject;
-  if (!champBody.value || champBody.value === _envoiTexteGenere.body) champBody.value = body;
-  _envoiTexteGenere = { subject, body };
+  if (!champBody.value || champBody.value === _envoiTexteGenere.body) champBody.value = bodyFinal;
+  _envoiTexteGenere = { subject, body: bodyFinal };
 }
 
 window.rafraichirTexteEnvoi = function() { composerTexteEnvoi(); };
@@ -1398,6 +1429,14 @@ window.rafraichirTexteEnvoi = function() { composerTexteEnvoi(); };
 window.openEnvoi = async function(id) {
   const r = allDocs.find(x => x.id === id);
   if (!r || !r.client) return;
+  const groupe = await groupeDuPassage(r);
+  if (groupe.bloquants.length) {
+    alert("Ce passage a " + groupe.rapports.length + " rapports : ils partent ensemble, dans un seul mail, une fois tous relus et prêts.\n\nPas encore prêt :\n"
+      + groupe.bloquants.map(x => "• « " + nomRapportEnvoi(x) + " » : " + (x.statut === "a-relire" ? "à relire et valider" : x.statut === "en-attente" ? "pas encore reçu du technicien" : "pas prêt")).join("\n"));
+    finEmbed();
+    return;
+  }
+  _envoiGroupe = groupe.rapports;
   _envoiId = id;
   const isAbsAnnul = r.typeRapport === "absence-annulation";
   document.getElementById("envoiStatutWrap").style.display = isAbsAnnul ? "" : "none";
@@ -1410,7 +1449,9 @@ window.openEnvoi = async function(id) {
     document.getElementById("envoiStatut").value = c.statut === "absent" ? "absent" : "annulation";
     document.getElementById("envoiMotif").value = c.motif || "";
   }
-  document.getElementById("envoiRecap").textContent = (r.bc ? "BC " + r.bc + " — " : "") + r.client + (r.passageLabel ? " — " + r.passageLabel : "");
+  document.getElementById("envoiRecap").textContent = (r.bc ? "BC " + r.bc + " — " : "") + r.client + (r.passageLabel ? " — " + r.passageLabel : "")
+    + (_envoiGroupe.length > 1 ? "\n" + _envoiGroupe.length + " rapports dans le même mail :\n" + _envoiGroupe.map(x => "• " + nomRapportEnvoi(x)).join("\n") : "");
+  document.getElementById("envoiRecap").style.whiteSpace = "pre-line";
   _envoiTpl = await chargerTemplate(isAbsAnnul ? "rapportAnnulation" : "rapportClassique");
   _envoiIsAbsAnnul = isAbsAnnul;
   _envoiRef = r;
@@ -1474,6 +1515,7 @@ window.ajouterEmailManuel = function() {
 window.closeEnvoi = function() {
   document.getElementById("modalEnvoi").classList.remove("open");
   _envoiId = null;
+  _envoiGroupe = [];
   finEmbed();
 };
 
@@ -1496,7 +1538,13 @@ window.doEnvoyer = async function(mode) {
 
   let sent = 0, errors = 0;
   if (wantsEmail) {
-    const attachments = [{ url: r.fileUrl, filename: (r.bc || r.id || "rapport") + (r.type === "excel" ? ".xlsx" : ".pdf") }];
+    const groupeE = _envoiGroupe.length ? _envoiGroupe : [r];
+    const pris = {};
+    const attachments = groupeE.map(x => {
+      const base = (x.bc || x.reference || x.id || "rapport") + (groupeE.length > 1 ? " - " + nomRapportEnvoi(x).replace(/[\\/:*?"<>|]/g, "-") : "");
+      let nomF = base, k = 2; while (pris[nomF]) nomF = base + " (" + (k++) + ")"; pris[nomF] = 1;
+      return { url: x.fileUrl, filename: nomF + (x.type === "excel" ? ".xlsx" : ".pdf") };
+    });
     for (const to of recipients) {
       try {
         const idt = auth.currentUser ? await auth.currentUser.getIdToken() : null;
@@ -1511,7 +1559,10 @@ window.doEnvoyer = async function(mode) {
   const emailOk = !wantsEmail || sent > 0;
   if (emailOk) {
     const now = new Date().toISOString();
+    // Tous les rapports du passage partis dans ce mail sont enregistrés un par un (29/11)
+    const groupeS = _envoiGroupe.length ? _envoiGroupe : [r];
     try {
+      for (const r of groupeS) {
       if (wantsEspace) {
         // Adresse / nom / nature viennent du dossier Suivi : le rapport remonté
         // de Kizeo ne les porte pas. Lecture commune aux deux branches, sinon
@@ -1580,7 +1631,8 @@ window.doEnvoyer = async function(mode) {
         try { await annulerPassageSuivi(r, { statut: constat.statut, motif: constat.motif, provenance: r.absence && r.absence.source === "kizeo" ? "technicien" : "app" }); }
         catch(e) { console.warn("Marquage passage annulé échoué:", e.message); }
       }
-      showToast((wantsEmail ? sent + " email(s) envoyé(s)" : "Ajouté à l'espace client") + (wantsEspace && wantsEmail ? ", ajouté à l'espace client." : "."));
+      } // fin de la boucle sur les rapports du passage
+      showToast((groupeS.length > 1 ? groupeS.length + " rapports, " : "") + (wantsEmail ? sent + " email(s) envoyé(s)" : "Ajouté à l'espace client") + (wantsEspace && wantsEmail ? ", ajouté à l'espace client." : "."));
       // Envoi différé (25/11) : le Suivi propose d'envoyer le rapport Kizeo du passage suivant
       if (!isAbsAnnul && r.statut !== "envoye" && r.suiviId && r.numPassage != null) versSuivi({ type: "gr-envoye", suiviId: r.suiviId, numPassage: r.numPassage });
       closeEnvoi();

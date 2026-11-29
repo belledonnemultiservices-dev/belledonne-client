@@ -4807,9 +4807,13 @@ function actionSemaine(item, ps) {
         var r5 = etapeRapportRecu(item, rs[j]);
         if (r5 === 'retard' || r5 === 'manque') return bouton('Relancer sur WhatsApp', "ouvrirRelanceSms('" + id + "'," + p.num + ",'" + (rs[j].passageId || '') + "')", 'Rapport « ' + nomRapportPs(rs[j]) + ' » attendu du technicien' + n);
       }
+      // Plusieurs rapports d'un passage (29/11) : ils partent ensemble une fois tous relus, donc on relit d'abord
+      for (var j1 = 0; j1 < rs.length; j1++) {
+        var rec1 = recPassage(item, rs[j1]);
+        if (etapeRapportEnvoye(item, rs[j1]) === 'relire') return '<a class="btn-next" href="' + lienRapport(rec1.id, 'relire') + '" title="« ' + nomRapportPs(rs[j1]) + ' »' + n + '">Relire le rapport</a>';
+      }
       for (var j2 = 0; j2 < rs.length; j2++) {
         var r6 = etapeRapportEnvoye(item, rs[j2]), rec = recPassage(item, rs[j2]);
-        if (r6 === 'relire') return '<a class="btn-next" href="' + lienRapport(rec.id, 'relire') + '" title="« ' + nomRapportPs(rs[j2]) + ' »' + n + '">Relire le rapport</a>';
         if (rec && (rec.typeRapport === 'emargement-montee' || rec.typeRapport === 'affichage-montee')) continue; // intégré au consolidé (21/11)
         if (r6 === 'envoyer') return '<a class="btn-next" href="' + lienRapport(rec.id, 'envoyer') + '" title="« ' + nomRapportPs(rs[j2]) + ' »' + n + '">Envoyer le rapport</a>';
       }
