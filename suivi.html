@@ -4883,6 +4883,23 @@ function prevenusPassage(item, p) {
 // Badges des rapports d'un passage : reçu du technicien / envoyé au client
 function badgesRapports(item, p, quoi) {
   var rs = rapportsDuPassage(item, p);
+  // Rapport envoyé, passage à plusieurs rapports (29/11) : ils partent ensemble dans un seul mail,
+  // donc une seule enveloppe pour le passage, active quand tous sont relus et prêts.
+  if (quoi === 'envoye' && rs.length > 1 && !rs.some(function(r){ return etapeRapportEnvoye(item, r) === 'integre'; })) {
+    var etats = rs.map(function(r){ return etapeRapportEnvoye(item, r); });
+    var noms = rs.map(function(r){ return '« ' + nomRapportPs(r) + ' »'; }).join(', ');
+    var t6 = function(s){ return String(s).replace(/"/g, '&quot;'); };
+    var html1;
+    if (etats.every(function(e){ return e === 'ok'; })) html1 = MARQUES.ok.replace('<span ', '<span title="' + t6(rs.length + ' rapports envoyés au client : ' + noms) + '" ');
+    else if (etats.every(function(e){ return e === 'envoyer' || e === 'ok'; })) {
+      var rPret = rs[etats.indexOf('envoyer')];
+      html1 = boutonRapport(recPassage(item, rPret).id, 'envoyer', rs.length + ' rapports relus, à envoyer ensemble dans un seul mail : ' + noms);
+    } else {
+      var reste = rs.filter(function(r, i){ return etats[i] !== 'envoyer' && etats[i] !== 'ok'; }).map(function(r){ var e = etapeRapportEnvoye(item, r); return '« ' + nomRapportPs(r) + ' » ' + (e === 'relire' ? 'à relire' : 'pas encore reçu'); }).join(', ');
+      html1 = MARQUES.na.replace('<span ', '<span title="' + t6(rs.length + ' rapports, envoyés ensemble une fois tous prêts. En attente : ' + reste) + '" ');
+    }
+    return '<div class="ck-l ck-multi">' + html1 + '</div>';
+  }
   var html = rs.map(function(r){
     var nom = '« ' + nomRapportPs(r) + ' »' + (r.kizeoTech ? ' · ' + r.kizeoTech : '');
     if (quoi === 'kizeo') {
