@@ -998,6 +998,8 @@ function rendrePassages(item) {
     const rec = pBase && window.recPassage ? window.recPassage(item, { num: l.num, passageId: r.pid }) : null;
     const recu = !!rec && rec.statut !== "en-attente";
     const lienRecu = recu && rec.fileUrl ? `<a class="pl-rap-pdf" href="${esc(rec.fileUrl)}" target="_blank" rel="noopener" title="Ouvrir le rapport">📄 ${rec.origine === "manuel" ? "Rapport manuel" : "Rapport reçu"}</a>` : "";
+    // Remplacer le fichier reçu (29/11) : dépôt d'un autre PDF à la place, statut inchangé
+    const btnRemplacer = recu && rec.id && rec.fileUrl ? `<button class="pl-btn petit" data-a="remplacerRap" data-rec="${esc(rec.id)}" data-envoye="${rec.statut === "envoye" ? 1 : ""}" title="Remplacer ce rapport par un autre PDF">↻ Remplacer</button>` : "";
     // Toujours visible (16/11) : grisé tant que le passage n'est pas enregistré, pour ne pas disparaître sans explication
     const btnManuel = recu ? "" : pBase
       ? `<button class="pl-btn petit" data-a="manuelRap" title="Déposer le rapport en PDF à la main${rec ? " (remplace le rapport Kizeo attendu)" : ""}">📎 PDF</button>`
@@ -1009,7 +1011,7 @@ function rendrePassages(item) {
       <select data-rf="formId"><option value="">— Aucun rapport Kizeo —</option>${window.optionsRapportsKizeo ? window.optionsRapportsKizeo(forms, r.formId, lie ? lie.id : null) : ""}</select>
       <input data-rf="nom" value="${esc(premier ? nom : r.nom)}" placeholder="${premier ? "" : "Nom du rapport (à saisir)"}" title="${premier ? "Reprend le titre agenda tant que tu ne le modifies pas" : "Nom du rapport dans l'application du technicien"}"${r.formId && !nom ? ' style="border-color:#E74C3C;"' : ""}>
       <span class="pl-rap-etat">${lienRecu || (m2 && etatR === "manque" && (!m2.recu || !m2.absents.length) ? etatHtml("na", !m2.recu ? "attend le 1er passage" : "inutile") : etatR ? etatHtml(...LIB_KZ[etatR]) : "")}</span>
-      <span class="pl-rap-act">${action}${btnManuel}${r.formId || k > 0 ? `<button class="pl-btn petit" data-a="retirerRap" title="Supprimer ce rapport">✕</button>` : ""}</span>
+      <span class="pl-rap-act">${action}${btnManuel}${btnRemplacer}${r.formId || k > 0 ? `<button class="pl-btn petit" data-a="retirerRap" title="Supprimer ce rapport">✕</button>` : ""}</span>
     </div>`;
   };
   // Bloc d'un technicien : son rendez-vous et ses rapports
@@ -1269,6 +1271,26 @@ function rendrePassages(item) {
   // Suppression d'un rapport (15/11) : la ligne part, l'agenda est mis à jour (son nom disparaît
   // de la description), la ligne « en attente technicien » de Gestion rapports est retirée.
   // Le formulaire déjà sur le téléphone se supprime à la main dans Kizeo.
+  // Remplacer un rapport reçu (29/11) : autre PDF à la place, l'ancien gardé en historique
+  document.querySelectorAll(".pl-corps [data-a=remplacerRap]").forEach(b => b.onclick = () => {
+    const l = ligneDe(b);
+    const inp = document.createElement("input");
+    inp.type = "file"; inp.accept = "application/pdf,.pdf";
+    inp.onchange = async () => {
+      const f = inp.files && inp.files[0];
+      if (!f) return;
+      if (f.type !== "application/pdf" && !/\.pdf$/i.test(f.name)) { alert("Le rapport doit être un fichier PDF."); return; }
+      if (!confirm("Remplacer le rapport du passage " + l.num + " par « " + f.name + " » ?\n\nL'ancien fichier est conservé en historique."
+        + (b.dataset.envoye ? "\n\n⚠ Ce rapport a déjà été envoyé au client : il reste « envoyé ». Le client a l'ancienne version tant que tu ne lui renvoies pas." : ""))) return;
+      b.disabled = true; b.textContent = "Envoi…";
+      try {
+        await window._remplacerFichierRapport(b.dataset.rec, f);
+        window.showToast && window.showToast("Rapport remplacé");
+        rendrePassages(dossier() || item);
+      } catch (e) { alert("Remplacement impossible : " + e.message); b.disabled = false; b.textContent = "↻ Remplacer"; }
+    };
+    inp.click();
+  });
   // Rapport manuel (16/11) : dépôt d'un PDF sur le passage du rapport
   document.querySelectorAll(".pl-corps [data-a=manuelRap]").forEach(b => b.onclick = () => {
     const l = ligneDe(b), r = rapportDe(b);

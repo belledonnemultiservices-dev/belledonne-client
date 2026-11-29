@@ -7059,6 +7059,32 @@ onAuthStateChanged(auth, async (user) => {
     return recId;
   };
 
+  // Remplacer le fichier d'un rapport reçu (29/11), depuis la fenêtre de planification.
+  // Le statut ne bouge pas (un rapport déjà envoyé reste envoyé) ; l'ancien fichier est gardé
+  // dans fichiersRemplaces (lien, date, auteur) et le remplacement est noté au journal du dossier.
+  window._remplacerFichierRapport = async (recId, file) => {
+    const rSnap = await getDoc(doc(db, 'reception-rapports', recId));
+    if (!rSnap.exists()) throw new Error('rapport introuvable');
+    const r = rSnap.data();
+    const nomFichier = Date.now() + '_remplace_' + String(file.name || 'rapport.pdf').replace(/[^\w.\-]+/g, '_');
+    const storageRef = ref(storage, 'reception/' + (r.client || '_inconnu') + '/' + nomFichier);
+    await uploadBytesResumable(storageRef, file, { contentType: 'application/pdf' });
+    const fileUrl = await getDownloadURL(storageRef);
+    const now = new Date().toISOString(), u = auth.currentUser || {}, par = u.displayName || u.email || '';
+    await updateDoc(rSnap.ref, {
+      fileUrl, type: 'pdf', fichierManuel: file.name || '', updatedAt: now,
+      fichiersRemplaces: arrayUnion({ fileUrl: r.fileUrl || null, type: r.type || '', remplaceLe: now, par }),
+    });
+    if (r.suiviId) {
+      const texte = 'Rapport du passage ' + (r.numPassage != null ? r.numPassage : '?') + ' remplacé par « ' + (file.name || 'PDF') + ' »' + (r.statut === 'envoye' ? ' (déjà envoyé au client, non renvoyé)' : '');
+      try { await updateDoc(doc(db, 'suivi', r.suiviId), { journal: arrayUnion({ at: now, par, texte }) }); } catch (e) { console.warn('journal remplacement:', e.message); }
+    }
+    // Affichage immédiat, sans attendre l'écoute temps réel
+    [window._receptionsParPid || {}, window._receptionsParPassage || {}].forEach(idx => Object.values(idx).forEach(e => { if (e && e.id === recId) { e.fileUrl = fileUrl; e.type = 'pdf'; } }));
+    if (window.filterTable) window.filterTable();
+    return { fileUrl, statut: r.statut };
+  };
+
   // Trace d'une relance WhatsApp ouverte pour un rapport en retard.
   window._noterRelanceTech = async (recId, ts) => {
     try { await updateDoc(doc(db, 'reception-rapports', recId), { relancesWhatsapp: arrayUnion(ts) }); }
