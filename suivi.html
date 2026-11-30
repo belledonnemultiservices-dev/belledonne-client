@@ -400,18 +400,16 @@
   .ck-act.loupe{background:rgba(124,58,237,0.13);color:#6D28D9;}
   .ck-act.envoi{background:rgba(245,166,35,0.18);color:#B9770E;}
   .ck-act:hover{transform:scale(1.15);}
-  .ligne-lot td{background:#EEF2FF;border-top:2px solid #C7D2FE;cursor:pointer;}
-  .ligne-lot td:first-child{box-shadow:inset 5px 0 0 #6366F1;}
-  .ligne-site-lot > td{background:#F3F5FF;}
-  .ligne-site-lot > td:first-child{box-shadow:inset 5px 0 0 #6366F1;}
-  .ligne-site-lot > td:nth-child(2){padding-left:30px;position:relative;}
-  .ligne-site-lot > td:nth-child(2)::before{content:'↳';position:absolute;left:10px;top:50%;transform:translateY(-50%);color:#6366F1;font-weight:700;}
-  .ligne-site-fin > td{border-bottom:2px solid #C7D2FE !important;}
-  .lot-in{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:#312E81;padding:2px 0;}
-  .lot-fl{width:14px;color:#4338CA;}
-  .lot-cpt{font-size:12px;color:#4A6078;}
+  .ligne-lot > td{background:#fff;cursor:pointer;border-top:1px solid #CFEFF5;}
+  .ligne-lot > td:first-child{box-shadow:inset 5px 0 0 #0891B2;}
+  .lot-badge{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:10px;background:#E0F7FA;color:#0E7490;font-size:11px;font-weight:600;}
+  .lot-fl{display:inline-block;width:14px;color:#0891B2;font-size:11px;}
+  .lot-cpt{font-size:12.5px;color:#4A6078;margin-right:8px;}
   .lot-note{font-size:11.5px;color:#8FA4B8;}
-  .lot-esp{flex:1;}
+  .ligne-site-lot > td:first-child{box-shadow:inset 5px 0 0 #0891B2;}
+  .ligne-site-lot > td:nth-child(2){padding-left:30px;position:relative;}
+  .ligne-site-lot > td:nth-child(2)::before{content:'↳';position:absolute;left:10px;top:50%;transform:translateY(-50%);color:#0891B2;font-weight:700;}
+  .ligne-site-fin > td:first-child{box-shadow:inset 5px -2px 0 #0891B2;}
   .ck-kz-diff{border:0;background:none;padding:0;cursor:pointer;display:inline-flex;}
   .ck-kz-diff:hover{transform:scale(1.15);}
   #grVoile{position:fixed;inset:0;z-index:999;background:rgba(13,27,42,0.5);display:flex;align-items:center;justify-content:center;}
@@ -4093,7 +4091,7 @@ function lotFacture(lotId) { return membresLot(lotId).some(function(i){ return i
 function badgeLot(item) {
   if (!item || !item.lot) return '';
   var n = membresLot(item.lot.id).length;
-  return ' <span class="psg psg-prevu" style="text-decoration:none;" title="Un des ' + n + ' sites du même bon (multi-sites)">📍 ' + (item.lot.rang || '?') + '/' + n + (item.lot.logement ? ' · ' + String(item.lot.logement).replace(/</g, '&lt;') : '') + '</span>';
+  return ' <span class="psg psg-prevu" style="text-decoration:none;" title="Un des ' + n + ' sites du même bon (multi-sites)" style="background:#E0F7FA;color:#0E7490;">📍 ' + (item.lot.rang || '?') + '/' + n + (item.lot.logement ? ' · ' + String(item.lot.logement).replace(/</g, '&lt;') : '') + '</span>';
 }
 // Rendu groupé : les logements d'un même BT se suivent sous une ligne d'en-tête repliable
 var lotsFermes = (function(){ try { return JSON.parse(localStorage.getItem('suivi.lotsFermes') || '{}'); } catch(e) { return {}; } })();
@@ -4108,21 +4106,29 @@ function regrouperLots(arr) {
   });
   return out;
 }
+// Ligne du bon multi-sites (30/11) : une vraie ligne du tableau (mêmes colonnes, fond blanc), jamais
+// une bande pleine largeur qui ressemblerait aux séparateurs de semaine. Repère : barre turquoise à gauche.
 function enteteLot(lotId, nbCols) {
   var m = membresLot(lotId); if (!m.length) return '';
-  var t = m[0], ref = t.bc ? 'BC ' + t.bc : t.pl ? 'PL ' + t.pl : t.devis ? 'Devis ' + t.devis : 'BT';
+  var t = m.find(function(x){ return x.id === lotId; }) || m[0];
+  var actifs = m.filter(function(x){ return x.statut !== 'Annulé'; });
   var faits = m.filter(p1FaitLogement).length, ferme = !!lotsFermes[lotId];
   var esc1 = function(x){ return String(x || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); };
+  var r = t.bc ? { t: 'BC', n: t.bc, u: t.bcUrl } : t.pl ? { t: 'PL', n: t.pl, u: t.plUrl } : t.devis ? { t: 'Devis', n: t.devis, u: t.devisUrl } : { t: 'BT', n: '—' };
   var etatF = lotFacture(lotId) ? '<span class="psg psg-ok" style="text-decoration:none;">Facturé</span>'
     : lotPretFacturation(lotId) ? '<button class="btn-next" onclick="event.stopPropagation();basculerEnFacturation(\'' + t.id + '\')" title="Le 1er passage de tous les sites est fait : une seule facture pour le bon">Facturer le bon</button>'
     : '<span class="lot-note">facture du bon quand le 1er passage de chaque site sera fait</span>';
-  return '<tr class="ligne-lot" onclick="basculerLot(\'' + lotId + '\')"><td colspan="' + nbCols + '"><div class="lot-in">'
-    + '<span class="lot-fl">' + (ferme ? '▸' : '▾') + '</span><b>' + esc1(ref) + '</b> · ' + esc1(t.client) + ' · ' + esc1(t.adresse)
-    + ' <span class="lot-cpt">' + m.length + ' sites · 1er passage fait : ' + faits + '/' + m.length + '</span>'
-    + '<span class="lot-esp"></span>' + etatF
-    + '<button class="btn-next neutre" onclick="event.stopPropagation();ouvrirLogementsLot(\'' + t.id + '\')" title="Ajouter ou modifier les sites de ce bon">Sites</button>'
-    + '<button class="btn-next neutre" onclick="event.stopPropagation();ouvrirPlanification(\'' + t.id + '\',0,{vue:\'bon\'})" title="Ouvrir le parcours du bon multi-sites">Ouvrir le bon</button>'
-    + '</div></td></tr>';
+  var annules = m.length - actifs.length;
+  var cellRef = '<div class="ref-v2"><span class="lot-fl">' + (ferme ? '▸' : '▾') + '</span><span class="ref-type">' + r.t + '</span><span class="ref-num">' + esc1(r.n) + '</span>'
+    + (r.u ? '<a class="ref-pdf" href="' + esc1(r.u) + '" target="_blank" onclick="event.stopPropagation()">PDF</a>' : '') + '</div>'
+    + '<div class="lot-badge" title="Bon multi-sites : un dossier par site, une seule facture">📍 Multi-sites · ' + m.length + ' site' + (m.length > 1 ? 's' : '') + (annules ? ' (' + annules + ' annulé' + (annules > 1 ? 's' : '') + ')' : '') + '</div>';
+  var cellClient = '<div class="cn-client">' + esc1(t.client || '—') + (t.nature ? ' <span class="cn-nature">· ' + esc1(t.nature) + '</span>' : '') + '</div><div class="cn-nature">' + esc1(t.adresse || '') + '</div>';
+  var cellEtat = '<span class="lot-cpt">1er passage fait : <b>' + faits + '/' + m.length + '</b></span> ' + etatF;
+  var cellAct = '<div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn-next" onclick="event.stopPropagation();ouvrirPlanification(\'' + t.id + '\',0,{vue:\'bon\'})" title="Ouvrir le parcours du bon multi-sites">Ouvrir le bon</button>'
+    + '<button class="btn-next neutre" onclick="event.stopPropagation();ouvrirLogementsLot(\'' + t.id + '\')" title="Ajouter ou modifier les sites de ce bon">Sites</button></div>';
+  if (nbCols < 5) return '<tr class="ligne-v2 ligne-lot" onclick="basculerLot(\'' + lotId + '\')"><td></td><td colspan="' + (nbCols - 1) + '">' + cellRef + cellClient + cellEtat + cellAct + '</td></tr>';
+  return '<tr class="ligne-v2 ligne-lot" onclick="basculerLot(\'' + lotId + '\')" title="Cliquer pour replier ou déplier les sites du bon">'
+    + '<td></td><td>' + cellRef + '</td><td>' + cellClient + '</td><td colspan="' + (nbCols - 4) + '">' + cellEtat + '</td><td>' + cellAct + '</td></tr>';
 }
 function rendreAvecLots(arr, ligneFn, nbCols) {
   var html = '', dernier = null, liste = regrouperLots(arr);
