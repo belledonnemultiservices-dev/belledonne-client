@@ -401,6 +401,12 @@
   .ck-act.envoi{background:rgba(245,166,35,0.18);color:#B9770E;}
   .ck-act:hover{transform:scale(1.15);}
   .ligne-lot td{background:#EEF2FF;border-top:2px solid #C7D2FE;cursor:pointer;}
+  .ligne-lot td:first-child{box-shadow:inset 5px 0 0 #6366F1;}
+  .ligne-site-lot > td{background:#F3F5FF;}
+  .ligne-site-lot > td:first-child{box-shadow:inset 5px 0 0 #6366F1;}
+  .ligne-site-lot > td:nth-child(2){padding-left:30px;position:relative;}
+  .ligne-site-lot > td:nth-child(2)::before{content:'↳';position:absolute;left:10px;top:50%;transform:translateY(-50%);color:#6366F1;font-weight:700;}
+  .ligne-site-fin > td{border-bottom:2px solid #C7D2FE !important;}
   .lot-in{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:#312E81;padding:2px 0;}
   .lot-fl{width:14px;color:#4338CA;}
   .lot-cpt{font-size:12px;color:#4A6078;}
@@ -4119,13 +4125,19 @@ function enteteLot(lotId, nbCols) {
     + '</div></td></tr>';
 }
 function rendreAvecLots(arr, ligneFn, nbCols) {
-  var html = '', dernier = null;
-  regrouperLots(arr).forEach(function(i){
+  var html = '', dernier = null, liste = regrouperLots(arr);
+  liste.forEach(function(i, k){
     var lid = i.lot ? i.lot.id : null;
     if (lid && lid !== dernier) html += enteteLot(lid, nbCols);
     dernier = lid;
     if (lid && lotsFermes[lid]) return;
-    html += ligneFn(i);
+    var h = ligneFn(i);
+    // Site d'un bon multi-sites (30/11) : rangé visuellement sous la ligne du bon (fond, barre, retrait)
+    if (lid) {
+      var suivant = liste[k + 1], fin = !(suivant && suivant.lot && suivant.lot.id === lid);
+      h = h.replace('class="ligne-v2', 'class="ligne-v2 ligne-site-lot' + (fin ? ' ligne-site-fin' : ''));
+    }
+    html += h;
   });
   return html;
 }
