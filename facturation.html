@@ -1281,9 +1281,9 @@ async function deleteFact(id) {
   try {
     const item = factures.find(f => f.id === id);
     await window._deleteFacture(id);
-    if (item && item.suiviId) {
-      await window._resetSuiviFacturation(item.suiviId);
-    }
+    // BT à plusieurs logements (29/11) : la ligne couvre tous ses logements
+    const idsSuivi = item ? (Array.isArray(item.suiviIds) && item.suiviIds.length ? item.suiviIds : (item.suiviId ? [item.suiviId] : [])) : [];
+    for (const sid of idsSuivi) await window._resetSuiviFacturation(sid);
     factures = factures.filter(f => f.id !== id);
     applyFilters();
     showToast('Ligne supprimée. Le BT repasse en "→ Facturer" dans le suivi.');

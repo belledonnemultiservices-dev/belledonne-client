@@ -400,6 +400,12 @@
   .ck-act.loupe{background:rgba(124,58,237,0.13);color:#6D28D9;}
   .ck-act.envoi{background:rgba(245,166,35,0.18);color:#B9770E;}
   .ck-act:hover{transform:scale(1.15);}
+  .ligne-lot td{background:#EEF2FF;border-top:2px solid #C7D2FE;cursor:pointer;}
+  .lot-in{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:#312E81;padding:2px 0;}
+  .lot-fl{width:14px;color:#4338CA;}
+  .lot-cpt{font-size:12px;color:#4A6078;}
+  .lot-note{font-size:11.5px;color:#8FA4B8;}
+  .lot-esp{flex:1;}
   .ck-kz-diff{border:0;background:none;padding:0;cursor:pointer;display:inline-flex;}
   .ck-kz-diff:hover{transform:scale(1.15);}
   #grVoile{position:fixed;inset:0;z-index:999;background:rgba(13,27,42,0.5);display:flex;align-items:center;justify-content:center;}
@@ -2580,8 +2586,10 @@ async function confirmerValidation() {
 }
 
 async function basculerEnFacturation(id) {
-  const item = (window.interventions||[]).find(i => i.id === id);
-  if (!item) return;
+  const item0 = (window.interventions||[]).find(i => i.id === id);
+  if (!item0) return;
+  if (item0.lot) return facturerLot(item0.lot.id);
+  const item = item0;
 
   const hasPL    = !!(item.pl && item.pl.trim() && item.plUrl);
   const hasBC    = !!(item.bc && item.bc.trim() && item.bcUrl);
@@ -2620,6 +2628,47 @@ async function basculerEnFacturation(id) {
     if (idx !== -1) { interventions[idx].enFacturation = true; window.interventions = interventions; }
     filterTable();
     showToast('Basculé en facturation.');
+  } catch(e) { alert('Erreur : ' + e.message); }
+}
+
+// BT à plusieurs logements (29/11) : une seule ligne de facturation pour tout le BT, rattachée à
+// tous ses logements (suiviIds), puis chaque logement passe « facturé » (enFacturation).
+async function facturerLot(lotId) {
+  const membres = membresLot(lotId);
+  if (!membres.length) return;
+  if (lotFacture(lotId)) { alert('Ce bon multi-sites est déjà en facturation.'); return; }
+  if (!lotPretFacturation(lotId)) {
+    const reste = membres.filter(m => !p1FaitLogement(m)).map(m => '- ' + (m.nomClient || 'Site ' + (m.lot.rang || '?')) + (m.lot.logement ? ' (' + m.lot.logement + ')' : ''));
+    alert('Le bon ne peut pas encore être facturé : le 1er passage n\'est pas fait pour :\n' + reste.join('\n'));
+    return;
+  }
+  const t = membres[0];
+  const hasRef = !!((t.pl && t.pl.trim() && t.plUrl) || (t.bc && t.bc.trim() && t.bcUrl) || (t.devis && t.devis.trim() && t.devisUrl));
+  if (!hasRef || !(t.adresse && t.adresse.trim())) { alert('Impossible de facturer, il manque :\n' + (!hasRef ? '- un numéro PL, BC ou Devis avec son PDF\n' : '') + (!(t.adresse && t.adresse.trim()) ? '- l\'adresse' : '')); return; }
+  const actifs = membres.filter(m => m.statut !== 'Annulé');
+  const natures = [...new Set(actifs.map(m => m.nature).filter(Boolean))].join(', ');
+  if (!confirm('Facturer le bon multi-sites ' + (t.bc || t.pl || t.devis) + ' : une seule ligne de facturation pour ' + actifs.length + ' site' + (actifs.length > 1 ? 's' : '') + (membres.length > actifs.length ? ' (' + (membres.length - actifs.length) + ' annulé' + (membres.length - actifs.length > 1 ? 's' : '') + ', non compté' + (membres.length - actifs.length > 1 ? 's' : '') + ')' : '') + ' ?')) return;
+  try {
+    await window._createFacture({
+      suiviId: t.id,
+      suiviIds: actifs.map(m => m.id),
+      lot: { id: lotId, logements: actifs.map(m => ({ suiviId: m.id, rang: m.lot.rang || null, logement: m.lot.logement || '', nomClient: m.nomClient || '', nature: m.nature || '' })) },
+      client: t.client || '', bc: t.bc || '', chorus: t.chorus || '', nature: natures, adresse: t.adresse || '',
+      nomClient: actifs.length + ' site' + (actifs.length > 1 ? 's' : '') + ' : ' + actifs.map(m => m.nomClient || '?').join(', '),
+      dateEmission: t.dateEmission || '',
+      passages: actifs.reduce((acc, m) => acc.concat((m.passages || []).filter(p => p && typeof p === 'object').map(p => ({ ...p, logement: m.nomClient || '' }))), []),
+      bcUrl: t.bcUrl || '', pl: t.pl || '', plUrl: t.plUrl || '', devis: t.devis || '', devisUrl: t.devisUrl || '',
+      statut: 'À facturer',
+      createdAt: new Date().toISOString(),
+    });
+    for (const m of actifs) {
+      await window._updateSuivi(m.id, { enFacturation: true });
+      const idx = interventions.findIndex(i => i.id === m.id);
+      if (idx !== -1) interventions[idx].enFacturation = true;
+    }
+    window.interventions = interventions;
+    filterTable();
+    showToast('Bon multi-sites basculé en facturation (' + actifs.length + ' sites, une seule ligne).');
   } catch(e) { alert('Erreur : ' + e.message); }
 }
 
@@ -3805,7 +3854,7 @@ var grouperCommune = (function(){ try { return localStorage.getItem('suivi.group
 
 // Arrivée dans l'app = création de la ligne (import email dans les 15 min, ou saisie).
 // Badge « Précision » : un mail de précision a été rattaché au dossier et pas encore lu (17/11)
-function badgePrecision(item) { return item && item.precisionNonLue ? ' <span class="psg psg-annule" style="text-decoration:none;" title="Précision reçue par email après le bon : ouvrir le dossier pour la lire">✉ Précision</span>' : ''; }
+function badgePrecision(item) { return (item && item.precisionNonLue ? ' <span class="psg psg-annule" style="text-decoration:none;" title="Précision reçue par email après le bon : ouvrir le dossier pour la lire">✉ Précision</span>' : '') + badgeLot(item); }
 function dateArrivee(item) { return item.createdAt || item.dateEmission || ''; }
 function joursDepuis(iso) { if (!iso) return null; var t = new Date(iso).getTime(); return isNaN(t) ? null : Math.floor((Date.now() - t) / 86400e3); }
 function libJours(n) { return n === null ? '—' : n === 0 ? "aujourd'hui" : n === 1 ? 'hier' : 'il y a ' + n + ' j'; }
@@ -3837,7 +3886,7 @@ function communeDe(item) {
 function refsDe(item) { return [item.bc, item.pl, item.devis].filter(function(v){ return v && String(v).trim(); }).map(function(v){ return String(v).trim().toLowerCase(); }); }
 function estDoublon(item) {
   var refs = refsDe(item); if (!refs.length) return false;
-  return (window.interventions || []).some(function(o){ return o.id !== item.id && refsDe(o).some(function(r){ return refs.indexOf(r) !== -1; }); });
+  return (window.interventions || []).some(function(o){ return o.id !== item.id && !(item.lot && o.lot && o.lot.id === item.lot.id) && refsDe(o).some(function(r){ return refs.indexOf(r) !== -1; }); });
 }
 function estIncomplet(item) { return manquesDe(item).length > 0; }
 // Jours ouvrés (lundi-vendredi) écoulés depuis une date, aujourd'hui exclu du décompte du jour de départ
@@ -3977,6 +4026,66 @@ function clotureHistorique(item) {
   // Aucun passage enregistré : rien à exécuter, le dossier facturé est clôturé
   return dates.length === 0 || dates[dates.length - 1] < jourLocal(-30);
 }
+// ── Plusieurs logements sur un même BT (29/11) ──────────────────────
+// Un sous-dossier par locataire, rattaché au BT par item.lot = { id, rang, logement } (id = dossier
+// d'origine). Chaque sous-dossier vit comme un dossier normal (passages, agenda, Kizeo, notifications,
+// rapports). Seule la facturation est commune : le BT passe « À facturer » quand le 1er passage de
+// tous ses logements est fait (rapport du P1 envoyé, ou P1 absent et non replanifié, ou logement annulé).
+function membresLot(lotId) { return (window.interventions || []).filter(function(i){ return i.lot && i.lot.id === lotId; }).sort(function(a, b){ return (a.lot.rang || 0) - (b.lot.rang || 0); }); }
+function p1FaitLogement(i) {
+  if (i.statut === 'Terminé' || i.statut === 'Annulé') return true;
+  return passagesNorm(i).some(function(p){ return Number(p.num) === 1 && !p.jumeau && p.statut === 'annule' && p.suite && p.suite.type === 'abandon'; });
+}
+function lotPretFacturation(lotId) {
+  var m = membresLot(lotId);
+  return m.length > 0 && m.every(p1FaitLogement) && m.some(function(i){ return i.statut === 'Terminé'; });
+}
+function lotFacture(lotId) { return membresLot(lotId).some(function(i){ return i.enFacturation; }); }
+function badgeLot(item) {
+  if (!item || !item.lot) return '';
+  var n = membresLot(item.lot.id).length;
+  return ' <span class="psg psg-prevu" style="text-decoration:none;" title="Un des ' + n + ' sites du même bon (multi-sites)">📍 ' + (item.lot.rang || '?') + '/' + n + (item.lot.logement ? ' · ' + String(item.lot.logement).replace(/</g, '&lt;') : '') + '</span>';
+}
+// Rendu groupé : les logements d'un même BT se suivent sous une ligne d'en-tête repliable
+var lotsFermes = (function(){ try { return JSON.parse(localStorage.getItem('suivi.lotsFermes') || '{}'); } catch(e) { return {}; } })();
+function basculerLot(id) { lotsFermes[id] = !lotsFermes[id]; try { localStorage.setItem('suivi.lotsFermes', JSON.stringify(lotsFermes)); } catch(e) {} filterTable(); }
+function regrouperLots(arr) {
+  var out = [], vus = {};
+  arr.forEach(function(i){
+    if (!i.lot) { out.push(i); return; }
+    if (vus[i.lot.id]) return;
+    vus[i.lot.id] = 1;
+    arr.filter(function(j){ return j.lot && j.lot.id === i.lot.id; }).sort(function(x, y){ return (x.lot.rang || 0) - (y.lot.rang || 0); }).forEach(function(j){ out.push(j); });
+  });
+  return out;
+}
+function enteteLot(lotId, nbCols) {
+  var m = membresLot(lotId); if (!m.length) return '';
+  var t = m[0], ref = t.bc ? 'BC ' + t.bc : t.pl ? 'PL ' + t.pl : t.devis ? 'Devis ' + t.devis : 'BT';
+  var faits = m.filter(p1FaitLogement).length, ferme = !!lotsFermes[lotId];
+  var esc1 = function(x){ return String(x || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); };
+  var etatF = lotFacture(lotId) ? '<span class="psg psg-ok" style="text-decoration:none;">Facturé</span>'
+    : lotPretFacturation(lotId) ? '<button class="btn-next" onclick="event.stopPropagation();basculerEnFacturation(\'' + t.id + '\')" title="Le 1er passage de tous les sites est fait : une seule facture pour le bon">Facturer le bon</button>'
+    : '<span class="lot-note">facture du bon quand le 1er passage de chaque site sera fait</span>';
+  return '<tr class="ligne-lot" onclick="basculerLot(\'' + lotId + '\')"><td colspan="' + nbCols + '"><div class="lot-in">'
+    + '<span class="lot-fl">' + (ferme ? '▸' : '▾') + '</span><b>' + esc1(ref) + '</b> · ' + esc1(t.client) + ' · ' + esc1(t.adresse)
+    + ' <span class="lot-cpt">' + m.length + ' sites · 1er passage fait : ' + faits + '/' + m.length + '</span>'
+    + '<span class="lot-esp"></span>' + etatF
+    + '<button class="btn-next neutre" onclick="event.stopPropagation();ouvrirLogementsLot(\'' + t.id + '\')" title="Ajouter ou modifier les sites de ce bon">Sites</button>'
+    + '<button class="btn-next neutre" onclick="event.stopPropagation();ouvrirPlanification(\'' + t.id + '\',0,{vue:\'bon\'})" title="Ouvrir le parcours du bon multi-sites">Ouvrir le bon</button>'
+    + '</div></td></tr>';
+}
+function rendreAvecLots(arr, ligneFn, nbCols) {
+  var html = '', dernier = null;
+  regrouperLots(arr).forEach(function(i){
+    var lid = i.lot ? i.lot.id : null;
+    if (lid && lid !== dernier) html += enteteLot(lid, nbCols);
+    dernier = lid;
+    if (lid && lotsFermes[lid]) return;
+    html += ligneFn(i);
+  });
+  return html;
+}
 var STATUT_VERS_FILE = { 'À valider': 'validation', 'En attente': 'attente', 'Passage annulé': 'pannule', 'Annulé': 'annuleDef' };
 // Stand-by (16/11) : un passage annulé (n° 1 ou suivant) attend sa replanification ou la décision
 // de ne pas replanifier. Le dossier quitte le pilotage le temps de cette décision.
@@ -3990,6 +4099,8 @@ function fileDe(item) {
     if (item.statut === 'En cours' && aPassageDate(item)) return tousExecutes(item) ? 'cloture' : 'pilotage';
     return 'planification';
   }
+  // Logement d'un BT à plusieurs logements (29/11) : la facture est commune au BT
+  if (item.statut === 'Terminé' && item.lot && !item.enFacturation) return lotPretFacturation(item.lot.id) ? 'afacturer' : 'pilotage';
   // Passage 1 fait (rapport envoyé) : à facturer ; une fois facturé, clôturé si tout est exécuté
   if (item.statut === 'Terminé') return item.enFacturation ? (tousExecutes(item) || clotureHistorique(item) ? 'cloture' : 'pilotage') : 'afacturer';
   // Planification terminée (statut En cours) : pilotage
@@ -5038,7 +5149,7 @@ function sectionsSemaine(list, ligne, nbCols) {
     if (ouvP) {
       html += window._enteteSection('passee');
       sectionRendu = 'passee';
-      try { resteListe.forEach(function(i){ html += ligne(i); }); } finally { sectionRendu = ''; }
+      try { html += rendreAvecLots(resteListe, ligne, nbCols); } finally { sectionRendu = ''; }
     }
     html += espace;
   }
@@ -5063,8 +5174,8 @@ function sectionsSemaine(list, ligne, nbCols) {
       html += window._enteteSection('courante');
       sectionRendu = 'courante';
       try {
-        courante.forEach(function(i){ html += ligne(i); });
-        if (voirBoucles) boucles.forEach(function(i){ html += ligne(i).replace('class="ligne-v2', 'class="ligne-v2 ligne-bouclee'); });
+        html += rendreAvecLots(courante, ligne, nbCols);
+        if (voirBoucles) html += rendreAvecLots(boucles, function(i){ return ligne(i).replace('class="ligne-v2', 'class="ligne-v2 ligne-bouclee'); }, nbCols);
       } finally { sectionRendu = ''; }
     }
     else if (boucles.length) html += '<tr><td colspan="' + nbCols + '"><div class="empty-state" style="padding:24px;"><p>✓ Tout est bouclé sur cette semaine.</p></div></td></tr>';
@@ -5087,7 +5198,7 @@ function sectionsSemaine(list, ligne, nbCols) {
     if (ouvN) {
       html += window._enteteSection('suivante');
       contexteLigne = 'prochaine'; sectionRendu = 'suivante';
-      try { prochaine.forEach(function(i){ html += ligne(i); }); } finally { contexteLigne = ''; sectionRendu = ''; }
+      try { html += rendreAvecLots(prochaine, ligne, nbCols); } finally { contexteLigne = ''; sectionRendu = ''; }
     }
   }
   return html;
@@ -5170,16 +5281,16 @@ window.renderTableV2 = function(list) {
     html = vide;
   } else if (f.cle === 'encours') {
     contexteLigne = 'encours';
-    try { list.forEach(function(i){ html += ligneSemaine(i, nbCols); }); } finally { contexteLigne = ''; }
+    try { html += rendreAvecLots(list, function(i){ return ligneSemaine(i, nbCols); }, nbCols); } finally { contexteLigne = ''; }
   } else if (f.groupable && grouperCommune) {
     var groupes = {};
     list.forEach(function(i){ var c = communeDe(i); (groupes[c] = groupes[c] || []).push(i); });
     Object.keys(groupes).sort(function(a, b){ return groupes[b].length - groupes[a].length || a.localeCompare(b); }).forEach(function(c) {
       html += '<tr class="ligne-groupe"><td colspan="' + nbCols + '">' + c + ' · ' + groupes[c].length + ' dossier' + (groupes[c].length > 1 ? 's' : '') + '</td></tr>';
-      groupes[c].forEach(function(i){ html += ligne(i); });
+      html += rendreAvecLots(groupes[c], ligne, nbCols);
     });
   } else {
-    list.forEach(function(i){ html += ligne(i); });
+    html += rendreAvecLots(list, ligne, nbCols);
   }
   body.innerHTML = html;
 };

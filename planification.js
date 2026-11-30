@@ -27,6 +27,28 @@ const estMontee = (item) => /^d[ée]sinsectisation\s+mont[ée]es?$/i.test(String
 // Rapport Kizeo exigé ? Bon : sauf « Aucun rapport » choisi ; tâche : seulement si un formulaire est choisi ou parti
 const rapportExige = (item, b) => !b ? !estTache(item) : estTache(item) ? (!!b.kzForm || !!b.kizeoPush) : (b.kzForm === undefined || !!b.kzForm || !!b.kizeoPush);
 const DERNIERE = ETAPES.length - 1;
+const CSS_MS = `
+.pl-ms-choix{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 16px;padding:10px 14px;border:1px solid #C7D2FE;background:#F5F7FF;border-radius:10px;}
+.pl-ms-q{font-weight:700;font-size:13px;color:#312E81;}
+.pl-ms-opt{display:flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid rgba(13,27,42,.12);border-radius:20px;background:#fff;font-size:13px;cursor:pointer;}
+.pl-ms-opt.on{border-color:#4338CA;background:#EEF2FF;color:#312E81;font-weight:600;}
+.pl-ms-bandeau{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 16px;padding:9px 12px;border-radius:8px;background:#EEF2FF;border:1px solid #C7D2FE;font-size:12.5px;}
+.pl-ms-cadre{display:flex;gap:16px;align-items:flex-start;}
+.pl-ms-liste{width:190px;flex-shrink:0;position:sticky;top:0;display:flex;flex-direction:column;gap:4px;}
+.pl-ms-titre{font-size:11px;font-weight:700;color:#8FA4B8;text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px;}
+.pl-ms-site{display:flex;align-items:center;gap:8px;text-align:left;border:1px solid rgba(13,27,42,.1);background:#fff;border-radius:8px;padding:7px 9px;font:inherit;font-size:12.5px;cursor:pointer;color:#0D1B2A;}
+.pl-ms-site.on{border-color:#4338CA;background:#EEF2FF;}
+.pl-ms-ic{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;flex-shrink:0;}
+.pl-ms-ic.ok{background:#1DA870;color:#fff;}.pl-ms-ic.ko{background:#FDECEA;color:#C0392B;}
+.pl-ms-main{flex:1;min-width:0;}
+.pl-ms-entete{margin:0 0 12px;padding:8px 12px;border-radius:8px;background:#F5F7FF;border:1px solid #DDE3F0;font-size:13px;}
+.pl-ms-table{display:block;overflow-x:auto;}
+.pl-ms-table td{padding:4px 4px;vertical-align:top;}
+.pl-ms-tels{display:flex;flex-direction:column;gap:4px;min-width:140px;}
+.pl-ms-tels .pl-btn{align-self:flex-start;padding:2px 8px;font-size:11px;}
+.pl-ms-act{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:96px;}
+.pl-ms-act .pl-btn{padding:2px 8px;font-size:11px;}
+`;
 
 const CSS = `
 /* Décidé le 15/11 : même taille et même place à toutes les étapes, panneau de droite ouvert ou non.
@@ -182,7 +204,7 @@ const actifs = (item) => passagesBruts(item).filter(p => p.statut !== "annule" &
 const norm = (item, p) => (window.passagesNorm ? window.passagesNorm(item) : []).find(x => p.passageId && x.passageId ? x.passageId === p.passageId : x.num === p.num);
 
 // ── Ouverture / fermeture ──────────────────────────────────────────
-export function ouvrirPlanification(id, etape) {
+export function ouvrirPlanification(id, etape, opts) {
   const item = (window.interventions || []).find(i => i.id === id);
   if (!item) return;
   monter();
@@ -190,6 +212,15 @@ export function ouvrirPlanification(id, etape) {
   // « Planifier » ouvre toujours sur l'étape Dossier (décidé le 15/11) ; les boutons ciblés
   // (Reprendre · Kizeo, Replanifier, Mettre à l'agenda…) passent leur étape
   etat = { id, etape: etape ?? 0, lignes: null, occupe: false, droiteFermee: {}, docVu: null, fichiers: {} };
+  // Bon multi-sites (29/11) : parcours dédié Bon → Sites → Passages → Notifications → Récapitulatif.
+  // { classique: true } ouvre la fiche d'un site seul (mise en attente, annulation de ce site).
+  if (item.lot && !(opts && opts.classique)) {
+    etat.ms = { vue: "bon", site: id };
+    if (opts && opts.vue === "sites") { etat.etape = 0; etat.ms.vue = "sites"; }
+    else if (opts && opts.vue === "bon") { etat.etape = 0; etat.ms.vue = "bon"; }
+    else if ((etape ?? 0) === 0 && bonMsComplet(item.lot.id)) { etat.etape = 1; etat.ms.vue = "sites"; }
+    else if ((etape ?? 0) > 0) etat.ms.vue = "sites";
+  }
   $("#plOverlay").classList.add("ouvert");
   rendre();
   // Précisions email (17/11) : lues seulement si on ouvre sur l'étape Dossier, où elles s'affichent
@@ -259,7 +290,7 @@ function etatsEtapes(item) {
 
 function monter() {
   if ($("#plOverlay")) return;
-  const st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
+  const st = document.createElement("style"); st.textContent = CSS + CSS_MS; document.head.appendChild(st);
   const ov = document.createElement("div"); ov.id = "plOverlay";
   ov.innerHTML = `<div class="pl-box"><div class="pl-tete"></div><div class="pl-corps"></div><div class="pl-pied"></div></div>`;
   document.body.appendChild(ov);
@@ -333,6 +364,7 @@ function rendreDroite(item) {
 }
 
 function rendreEtapes() {
+  if (etat && etat.ms) return rendreEtapesMS();
   const item = dossier(); if (!item) return;
   const faits = etatsEtapes(item);
   const ref = item.bc ? "BC " + item.bc : item.pl ? "PL " + item.pl : item.devis ? "Devis " + item.devis : "Sans référence";
@@ -350,6 +382,7 @@ function rendre() {
   if (!etat) return;
   const item = dossier();
   if (!item) { fermer(); return; }
+  if (etat.ms) return rendreMS();
   // On quitte (ou redessine) l'étape Dossier : la saisie pas encore enregistrée part avant
   viderDossier();
   viderPassages();
@@ -393,7 +426,8 @@ function rendreDossier(item) {
         ${f ? `<div class="pl-doc-nom">${esc(f.nom)} · ${f.envoye ? "enregistré ✓" : "envoi en cours…"}</div>` : ""}`);
   };
   $(".pl-corps").innerHTML = `
-    <p class="pl-intro">Vérifie le dossier avec le document de référence à droite et corrige ce qu'il faut.</p>
+    <p class="pl-intro">${etat.ms ? "Ce qui est commun à tous les sites du bon. Les contacts, téléphones et adresses propres à chaque site se saisissent à l'étape suivante." : "Vérifie le dossier avec le document de référence à droite et corrige ce qu'il faut."}</p>
+    ${choixSites(item)}
     <div class="pl-grille">
       <div class="pl-section">Client</div>
       ${champ("Client", `<select id="plClient"><option value="">— Sélectionner —</option>${clients.map(c => `<option value="${esc(c)}"${c === item.client ? " selected" : ""}>${esc(c)}</option>`).join("")}</select>`)}
@@ -405,18 +439,20 @@ function rendreDossier(item) {
       ${champ("Adresse", inp("plAdresse", item.adresse, "Adresse d'intervention"), true)}
       <div class="pl-section">Références</div>
       ${DOCS.map(doc).join("")}
-      <div class="pl-section">Contact</div>
-      ${champ("Nom du contact client", inp("plNom", item.nomClient))}
+      ${etat.ms ? "" : `<div class="pl-section">${item.lot ? "Site " + esc(item.lot.rang || "?") + "/" + membresDuLot(item.lot.id).length + " de ce bon multi-sites" : "Contact"}</div>
+      ${champ(item.lot ? "Contact sur place" : "Nom du contact client", inp("plNom", item.nomClient))}
+      ${item.lot ? champ("Précision", inp("plLogement", item.lot.logement || "", "Bât. / étage / appt / local…")) : ""}
       ${champ(`<span style="display:flex;justify-content:space-between;align-items:center;">Téléphone(s)<button type="button" class="pl-btn petit" data-a="ajoutTel" style="padding:2px 9px;font-size:11px;">+ Ajouter</button></span>`,
         `<div id="plTels" style="display:flex;flex-direction:column;gap:6px;">${(tels.length ? tels : [""]).map(champTel).join("")}</div>`)}
-      ${champ("Email client", inp("plEmail", item.emailClient, "", "email"), true)}
+      ${champ(item.lot ? "Email du contact" : "Email client", inp("plEmail", item.emailClient, "", "email"), true)}
+      ${blocLot(item)}`}
       <div class="pl-section">Notes</div>
       ${window.htmlPrecisions && window.htmlPrecisions(item) ? `<div class="pl-champ large">${window.htmlPrecisions(item)}</div>` : ""}
       ${champ("Observations", `<textarea id="plObservations" placeholder="Détails, contexte, contraintes...">${esc(item.observations)}</textarea>`, true)}
       ${String(item.notes || "").trim() ? champ("Anciennes notes <span style=\"text-transform:none;font-weight:400;\">· lecture seule</span>", `<div class="pl-lecture" style="white-space:pre-wrap;font-size:12.5px;color:#4A6078;background:#F7F9FB;border-radius:8px;padding:8px 10px;">${esc(item.notes)}</div>`, true) : ""}
     </div>
-    <div class="pl-actions"><button class="pl-btn" data-a="attente">Mettre en attente…</button><span class="pl-note">Si une information bloque la planification (locataire injoignable, accès…)</span></div>
-    <div class="pl-actions" style="margin-top:6px;"><button class="pl-btn" data-a="annuler" style="color:#C0392B;border-color:#F5C6C0;background:#FDECEA;">Annuler la commande…</button><span class="pl-note">Le dossier part dans l'onglet Annulé</span></div>`;
+    ${etat.ms ? "" : `<div class="pl-actions"><button class="pl-btn" data-a="attente">Mettre en attente…</button><span class="pl-note">Si une information bloque la planification (locataire injoignable, accès…)</span></div>
+    <div class="pl-actions" style="margin-top:6px;"><button class="pl-btn" data-a="annuler" style="color:#C0392B;border-color:#F5C6C0;background:#FDECEA;">Annuler la commande…</button><span class="pl-note">Le dossier part dans l'onglet Annulé</span></div>`}`;
   // Expéditeur : liste des contacts du client (Contacts clients), ou nouveau contact
   remplirExpediteur(item, item.client || "");
   $("#plClient").addEventListener("change", (e) => remplirExpediteur({ ...item, expediteurContactId: "" }, e.target.value));
@@ -426,14 +462,15 @@ function rendreDossier(item) {
     const ligne = champ.closest(".pl-champ");
     let n = $(".pl-doublon", ligne);
     const v = champ.value.trim().toLowerCase();
-    const autres = v ? (window.interventions || []).filter(o => o.id !== item.id && [o.bc, o.pl, o.devis].some(x => String(x || "").trim().toLowerCase() === v)) : [];
+    const autres = v ? (window.interventions || []).filter(o => o.id !== item.id && !(item.lot && o.lot && o.lot.id === item.lot.id) && [o.bc, o.pl, o.devis].some(x => String(x || "").trim().toLowerCase() === v)) : [];
     if (!autres.length) { if (n) n.remove(); return; }
     if (!n) { n = document.createElement("div"); n.className = "pl-doublon"; ligne.appendChild(n); }
     n.textContent = "⚠ Existe déjà dans le Suivi : " + autres.slice(0, 3).map(o => [o.client || "—", o.adresse || "sans adresse", window.LIB_ETAPE && window.fileDe ? window.LIB_ETAPE[window.fileDe(o)] : o.statut].join(" · ")).join(" | ");
   };
   DOCS.forEach(([cle]) => { const c = $("#pl_" + cle); if (c) { c.addEventListener("input", () => alerteDoublon(cle)); alerteDoublon(cle); } });
   // Téléphones : un champ par numéro, comme la fiche
-  $("[data-a=ajoutTel]").onclick = () => { $("#plTels").insertAdjacentHTML("beforeend", champTel("")); $("#plTels input:last-child").focus(); };
+  const bTel = $("[data-a=ajoutTel]"); if (bTel) bTel.onclick = () => { $("#plTels").insertAdjacentHTML("beforeend", champTel("")); $("#plTels input:last-child").focus(); };
+  brancherChoixSites(item);
   // Liste des natures habituelle (config/naturesMission, avec « Ajouter une nature »)
   if (window.renderNatureField) window.renderNatureField("plNature", item.nature || "");
   else $("#plNatureWrap").innerHTML = inp("plNature", item.nature);
@@ -456,7 +493,7 @@ function rendreDossier(item) {
       // Envoi immédiat (même emplacement que la fiche classique : suivi/<type>/<horodatage>_<nom>)
       try {
         const url = await window._uploadPdf(file, `suivi/${cle}/${Date.now()}_${file.name}`);
-        await window._updateSuivi(item.id, { [cle + "Url"]: url, updatedAt: new Date().toISOString() });
+        await majDossier(item, { [cle + "Url"]: url, updatedAt: new Date().toISOString() });
         f.envoye = true;
         if (note.isConnected) note.textContent = file.name + " · enregistré ✓";
         indiquerAuto("PDF enregistré ✓");
@@ -472,7 +509,7 @@ function rendreDossier(item) {
     clearTimeout(minuterieDossier);
     minuterieDossier = setTimeout(() => { minuterieDossier = null; if (etat && etat.etape === 0 && $("#plClient")) enregistrerDossier(dossier() || item, true); }, 1200);
   };
-  brancherAttenteAnnulation(item);
+  if (!etat.ms) brancherAttenteAnnulation(item);
   navigation("Continuer →", () => { clearTimeout(minuterieDossier); minuterieDossier = null; return enregistrerDossier(dossier() || item); });
   $(".pl-pied .pl-espace").insertAdjacentHTML("afterend", `<span class="pl-note" id="plAuto" style="margin-right:8px;">Enregistrement automatique</span>`);
 }
@@ -542,21 +579,23 @@ async function enregistrerTache(item, silencieux) {
 
 // Mise en attente et annulation (bon de commande ou tâche)
 function brancherAttenteAnnulation(item) {
-  // Décidé le 15/11 : motif obligatoire, rangé dans son propre champ (affiché dans l'onglet
-  // En attente), et non plus ajouté aux notes internes.
-  $("[data-a=attente]").onclick = async () => {
+  $("[data-a=attente]").onclick = () => mettreEnAttente(item, fermer);
+  $("[data-a=annuler]").onclick = () => annulerDossier(dossier() || item, fermer);
+}
+// Décidé le 15/11 : motif obligatoire, rangé dans son propre champ (affiché dans l'onglet
+// En attente), et non plus ajouté aux notes internes. `suite` : fermer la fenêtre, ou redessiner.
+async function mettreEnAttente(it, suite) {
     const motif = demanderMotif("Motif de la mise en attente (obligatoire) :\nex. locataire injoignable, code d'accès manquant…", "mettre le dossier en attente");
     if (!motif) return;
-    viderDossier(); // la saisie en cours part avant
+    if ($("#plClient")) viderDossier(); // la saisie en cours part avant
     const maintenant = new Date().toISOString();
-    await window._updateSuivi(item.id, { statut: "En attente", motifAttente: motif, attenteDepuis: maintenant, updatedAt: maintenant });
+    await window._updateSuivi(it.id, { statut: "En attente", motifAttente: motif, attenteDepuis: maintenant, updatedAt: maintenant });
     showToast("Dossier mis en attente");
-    fermer();
-  };
-  // Décidé le 15/11 : annulation de la commande depuis l'étape Dossier, motif obligatoire.
-  // Les rendez-vous agenda déjà posés sont retirés ; les formulaires Kizeo, eux, se suppriment à la main.
-  $("[data-a=annuler]").onclick = async () => {
-    const it = dossier() || item;
+    suite();
+}
+// Décidé le 15/11 : annulation de la commande, motif obligatoire. Les rendez-vous agenda déjà
+// posés sont retirés ; les formulaires Kizeo, eux, se suppriment à la main.
+async function annulerDossier(it, suite) {
     const ps = passagesBruts(it).filter(p => p.statut !== "annule");
     const avecAgenda = ps.filter(p => Object.values(p.calEvents || {}).some(Boolean));
     // Nom du rapport tel qu'il apparaît dans Kizeo, pour retrouver chaque formulaire à supprimer
@@ -568,7 +607,7 @@ function brancherAttenteAnnulation(item) {
     if (!confirm("Annuler définitivement " + (estTache(it) ? "cette tâche" : "cette commande") + " ?\n\nMotif : " + motif
       + (avecAgenda.length ? "\n\n" + avecAgenda.length + " passage(s) dans l'agenda : les rendez-vous seront retirés." : "")
       + (avecKizeo ? "\n\n" + avecKizeo + " formulaire(s) Kizeo déjà envoyé(s), à supprimer à la main dans Kizeo :\n" + kizeo.join("\n") : ""))) return;
-    viderDossier();
+    if ($("#plClient")) viderDossier();
     etat.occupe = true;
     try {
       for (const p of avecAgenda) for (const [nom, ev] of Object.entries(p.calEvents || {})) {
@@ -590,8 +629,7 @@ function brancherAttenteAnnulation(item) {
       showToast("Erreur à l'annulation : " + e.message, true);
       return;
     } finally { if (etat) etat.occupe = false; }
-    fermer();
-  };
+    suite();
 }
 let minuterieDossier = null;
 // ── Expéditeur = un contact du client (décidé le 15/11) ──
@@ -725,9 +763,11 @@ async function enregistrerDossier(item, silencieux) {
   // Seuls les champs modifiés partent en base
   const maj = {};
   Object.entries(saisie).forEach(([k, val]) => { if (val !== String(item[k] ?? "").trim()) maj[k] = val; });
+  if (etat && etat.ms) { delete saisie.nomClient; delete saisie.emailClient; Object.keys(maj).forEach(k => { if (k === "nomClient" || k === "emailClient") delete maj[k]; }); }
   const coords = [...document.querySelectorAll("#plTels .pl-tel")].map(i => i.value.trim()).filter(Boolean);
   const coordsAvant = Array.isArray(item.coordonnees) ? item.coordonnees : item.coordonnees ? [item.coordonnees] : [];
-  if (JSON.stringify(coords) !== JSON.stringify(coordsAvant)) maj.coordonnees = coords;
+  if ($("#plTels") && JSON.stringify(coords) !== JSON.stringify(coordsAvant)) maj.coordonnees = coords;
+  if (item.lot && $("#plLogement") && v("plLogement") !== String(item.lot.logement || "").trim()) maj.lot = { ...item.lot, logement: v("plLogement") };
   // Expéditeur (contact du client) : nom affiché, identifiant et email du contact
   const ex = lireExpediteur(item);
   if (ex) Object.entries(ex).forEach(([k, val]) => { if (val !== String(item[k] ?? "").trim()) maj[k] = val; });
@@ -743,7 +783,7 @@ async function enregistrerDossier(item, silencieux) {
   if (etat) etat.occupe = true;
   try {
     maj.updatedAt = new Date().toISOString();
-    await window._updateSuivi(item.id, maj);
+    await majDossier(item, maj);
     if (silencieux) indiquerAuto("Enregistré ✓");
   } catch (e) {
     showToast("Erreur à l'enregistrement : " + e.message, true);
@@ -1366,6 +1406,7 @@ function rendrePassages(item) {
     etat.syncInitiale = true;
     if (enBase.some(p => !p.jumeau && p.statut !== "annule" && (p.techs || []).some(n => etatAgendaTech(item, p, enBase, n) === "maj"))) planifierAutoPassages();
   }
+  habillerSites();
 }
 // Enregistrement automatique : 1,5 s après la dernière modification
 function planifierAutoPassages() {
@@ -1528,7 +1569,7 @@ async function requeteAgenda(payload) {
 // Titre par défaut d'un rendez-vous ; ajoute un libellé s'il y en a un
 const titreDefaut = (item, p) => p && p.role === "affichage"
   ? ["Pose d'affiches", item.nature || "", item.client, item.bc ? "BC " + item.bc : item.pl ? "PL " + item.pl : ""].filter(Boolean).join(" — ")
-  : (estTache(item) ? ["Tâche · " + libTypeTache(item), item.client || item.adresse] : [item.nature || "Intervention", item.client, item.bc ? "BC " + item.bc : item.pl ? "PL " + item.pl : ""]).concat(p && p.libelle ? [p.libelle] : []).filter(Boolean).join(" — ");
+  : (estTache(item) ? ["Tâche · " + libTypeTache(item), item.client || item.adresse] : [item.nature || "Intervention", item.client, item.bc ? "BC " + item.bc : item.pl ? "PL " + item.pl : ""].concat(item.lot ? [[item.nomClient, item.lot.logement].filter(Boolean).join(" ")] : [])).concat(p && p.libelle ? [p.libelle] : []).filter(Boolean).join(" — ");
 const nomPassage = (p) => p.role === "affichage" ? '📌 <span style="color:#0D1B2A;font-weight:600;">Pose d\'affiches</span>' : (p.jumeau ? "↳ " : "") + cercle(p.num) + (p.libelle ? ' <span style="color:#0D1B2A;font-weight:600;">' + esc(p.libelle) + '</span>' : "");
 // Met les passages (modifiés en place : calEvents, calSync, calEmpreintes) en accord avec l'agenda.
 // Un rendez-vous par technicien, avec son contenu. Ne contacte Google que pour ce qui a changé.
@@ -1715,6 +1756,7 @@ function rendreNotifications(item) {
     catch (e) { alert("Retrait impossible : " + e.message); b.disabled = false; }
   });
   navigation("Continuer →");
+  habillerSites();
 }
 
 // ── Affichage d'une montée (17/11, refondu le 20/11) ──────────────
@@ -1974,6 +2016,269 @@ function manquesNotification(item) {
   return m;
 }
 
+// ── Plusieurs logements sur un même BT (29/11) ──────────────────────
+// Un sous-dossier par locataire, rattaché au BT par `lot` = { id, rang, logement }. L'id du lot est
+// celui du dossier d'origine, qui devient le logement n° 1 (ses passages et rapports restent en place).
+// Chaque logement se planifie comme un dossier normal ; la facture est commune (Suivi : facturerLot).
+const CHAMPS_BT = ["client", "clientType", "siret", "chorus", "dateEmission", "expediteur", "expediteurContactId", "pl", "plUrl", "bc", "bcUrl", "devis", "devisUrl", "adresse", "observations", "dateLimite", "source"];
+const membresDuLot = (lotId) => (window.interventions || []).filter(i => i.lot && i.lot.id === lotId).sort((a, b) => (a.lot.rang || 0) - (b.lot.rang || 0));
+function blocLot(item) {
+  if (!item.lot) return "";
+  const autres = membresDuLot(item.lot.id).filter(x => x.id !== item.id);
+  return `<div class="pl-champ large"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px;color:#4A6078;">
+      <span>Autres sites du bon : ${autres.length ? autres.map(x => esc((x.lot.rang || "?") + ". " + nomSite(x))).join(" · ") : "aucun"}</span></div></div>`;
+}
+// ── Bon multi-sites : parcours dédié (29/11) ─────────────────────────
+// Bon (commun à tous les sites) → Sites (tableau) → Passages, agenda & Kizeo (un site à la fois,
+// liste à gauche) → Notifications (idem) → Récapitulatif (« Terminer » site par site).
+// Les étapes Passages et Notifications sont celles d'un dossier normal, appliquées au site choisi.
+const ETAPES_MS = ["Bon", "Sites", "Passages, agenda & Kizeo", "Notifications", "Récapitulatif"];
+const nomSite = (x) => [x.nomClient || "", x.lot && x.lot.logement ? "(" + x.lot.logement + ")" : ""].filter(Boolean).join(" ") || "site sans nom";
+const leaderDuLot = (lotId) => { const m = membresDuLot(lotId); return m.find(x => x.id === lotId) || m[0] || null; };
+const bonMsOk = (lotId) => { const l = leaderDuLot(lotId); return !!(l && l.adresse && (l.bc || l.pl || l.devis)); };
+const sitesMsOk = (lotId) => { const m = membresDuLot(lotId); return m.length >= 2 && m.every(x => (x.nomClient || "").trim() || (x.lot.logement || "").trim()); };
+const bonMsComplet = (lotId) => bonMsOk(lotId) && sitesMsOk(lotId);
+const etapeMs = () => etat.etape === 0 ? (etat.ms.vue === "sites" ? 1 : 0) : etat.etape + 1;
+function allerEtapeMs(k) {
+  etat.lignes = null; etat.formManuel = null; etat.syncInitiale = false;
+  if (k <= 1) { etat.etape = 0; etat.ms.vue = k === 0 ? "bon" : "sites"; }
+  else { etat.etape = k - 1; etat.ms.vue = "sites"; }
+  rendre();
+}
+// Champs communs du bon : appliqués à tous les sites. Nature et adresse ne suivent que sur les sites
+// qui avaient la même valeur que le bon (un site à une autre adresse garde la sienne).
+const PAR_SITE_SI_EGAL = ["nature", "adresse"];
+async function majDossier(item, maj) {
+  if (!(etat && etat.ms && item.lot)) return window._updateSuivi(item.id, maj);
+  for (const m of membresDuLot(item.lot.id)) {
+    const mm = {};
+    Object.entries(maj).forEach(([k, v]) => {
+      if (k === "lot" || k === "nomClient" || k === "emailClient" || k === "coordonnees") { if (m.id === item.id) mm[k] = v; return; }
+      if (PAR_SITE_SI_EGAL.includes(k) && m.id !== item.id && String(m[k] ?? "").trim() !== String(item[k] ?? "").trim()) return;
+      mm[k] = v;
+    });
+    if (Object.keys(mm).length) await window._updateSuivi(m.id, mm);
+  }
+}
+function choixSites(item) {
+  if (estTache(item) || estMontee(item)) return "";
+  if (item.lot && !etat.ms) return `<div class="pl-ms-bandeau">📍 <b>Site ${esc(item.lot.rang || "?")} du bon multi-sites</b> · fiche de ce site seul (mise en attente, annulation)
+      <button class="pl-btn petit" data-a="msRetour">← Retour au bon multi-sites</button></div>`;
+  const multi = !!etat.ms, n = multi ? membresDuLot(item.lot.id).length : 1;
+  return `<div class="pl-ms-choix"><span class="pl-ms-q">Ce bon concerne :</span>
+      <label class="pl-ms-opt${multi ? "" : " on"}"><input type="radio" name="plNbSites" value="un"${multi ? "" : " checked"}> Un seul site</label>
+      <label class="pl-ms-opt${multi ? " on" : ""}"><input type="radio" name="plNbSites" value="multi"${multi ? " checked" : ""}> Plusieurs sites</label>
+      ${multi ? `<span class="pl-note">${n} site${n > 1 ? "s" : ""} · un dossier par site, une seule facture</span>` : `<span class="pl-note">logements, locaux ou adresses différentes : un dossier par site, une seule facture</span>`}</div>`;
+}
+function brancherChoixSites(item) {
+  const r = $("[data-a=msRetour]"); if (r) r.onclick = () => ouvrirPlanification(item.id, 0);
+  const remettre = (v) => { const x = $(`input[name=plNbSites][value=${v}]`); if (x) x.checked = true; };
+  document.querySelectorAll("input[name=plNbSites]").forEach(x => x.onchange = async () => {
+    if (x.value === "multi" && !etat.ms) {
+      if (!confirm("Passer ce bon en multi-sites ?\n\nCe dossier devient le site 1 (ses passages et rapports restent en place). Tu ajoutes les autres sites à l'étape suivante, chacun avec son contact, et tu les planifies un par un. Une seule facture pour le bon.")) { remettre("un"); return; }
+      clearTimeout(minuterieDossier); minuterieDossier = null;
+      if ((await enregistrerDossier(dossier() || item, true)) === false) { remettre("un"); return; }
+      await window._updateSuivi(item.id, { lot: { id: item.id, rang: 1, logement: "" }, updatedAt: new Date().toISOString() });
+      await pause(700);
+      etat.ms = { vue: "sites", site: item.id, lotId: item.id };
+      rendre();
+    } else if (x.value === "un" && etat.ms) {
+      const m = membresDuLot(item.lot.id);
+      if (m.length > 1) { alert("Ce bon a " + m.length + " sites. Pour revenir à un seul site, retire d'abord les autres à l'étape Sites."); remettre("multi"); return; }
+      if (!confirm("Revenir à un bon avec un seul site ?")) { remettre("multi"); return; }
+      await window._updateSuivi(m[0].id, { lot: null, updatedAt: new Date().toISOString() });
+      await pause(700);
+      etat.ms = null; etat.id = m[0].id; etat.etape = 0; rendre();
+    }
+  });
+}
+function rendreEtapesMS() {
+  const lotId = etat.ms.lotId, l = leaderDuLot(lotId), m = membresDuLot(lotId), k = etapeMs();
+  const ref = l.bc ? "BC " + l.bc : l.pl ? "PL " + l.pl : l.devis ? "Devis " + l.devis : "Sans référence";
+  const faits = [bonMsOk(lotId), sitesMsOk(lotId), m.length > 0 && m.every(x => etatsEtapes(x)[1]), m.length > 0 && m.every(x => etatsEtapes(x)[2])];
+  const td = typeDroite(etat.etape);
+  $(".pl-tete").innerHTML = `
+    <div class="pl-titre"><div style="flex:1"><h2>Planifier · ${esc(ref)} · <span style="color:#4338CA;">multi-sites</span></h2><small>${esc(l.client || "")}${l.nature ? " · " + esc(l.nature) : ""} · ${m.length} site${m.length > 1 ? "s" : ""}</small></div>
+      ${td && etat.droiteFermee[etat.etape] ? `<button class="pl-voir-droite" data-a="droite">${td === "pdf" ? "📄 Afficher le PDF" : "📅 Afficher l'agenda"}</button>` : ""}
+      <button class="pl-fermer" data-a="fermer" title="Fermer (tout est déjà enregistré)">×</button></div>
+    <div class="pl-etapes">${ETAPES_MS.map((nom, i) => `<div class="pl-etape${i === k ? " active" : ""}${i < 4 && faits[i] ? " faite" : ""}" data-ms="${i}"><span class="pl-num">${i < 4 && faits[i] ? "✓" : i + 1}</span>${nom}</div>`).join("")}</div>`;
+  $(".pl-tete [data-a=fermer]").onclick = fermer;
+  const bd = $(".pl-tete [data-a=droite]"); if (bd) bd.onclick = () => { delete etat.droiteFermee[etat.etape]; rendre(); };
+  document.querySelectorAll(".pl-tete [data-ms]").forEach(el => el.onclick = async () => {
+    const k0 = etapeMs();
+    if (k0 === 0) { clearTimeout(minuterieDossier); minuterieDossier = null; await enregistrerDossier(dossier(), true); }
+    if (k0 === 2) { clearTimeout(minuteriePassages); minuteriePassages = null; if ((await enregistrerPassages(dossier(), false)) === false) return; }
+    allerEtapeMs(Number(el.dataset.ms));
+  });
+}
+function rendreMS() {
+  const courant = dossier();
+  const lotId = (courant && courant.lot) ? courant.lot.id : etat.ms.lotId;
+  etat.ms.lotId = lotId;
+  const m = membresDuLot(lotId);
+  if (!m.length) { fermer(); return; }
+  if (!m.some(x => x.id === etat.ms.site)) etat.ms.site = m[0].id;
+  const k = etapeMs();
+  etat.id = k === 0 ? leaderDuLot(lotId).id : etat.ms.site;
+  const item = dossier();
+  viderDossier();
+  viderPassages();
+  $(".pl-corps").oninput = $(".pl-corps").onchange = null;
+  rendreEtapesMS();
+  if (k === 0) {
+    rendreDossier(item);
+    const suivant = async () => { clearTimeout(minuterieDossier); minuterieDossier = null; if ((await enregistrerDossier(dossier() || item)) === false) return; allerEtapeMs(1); };
+    const bs = $(".pl-pied [data-a=suiv]"); if (bs) bs.onclick = suivant;
+    const bp = $(".pl-pied [data-a=plustard]"); if (bp) bp.onclick = () => allerEtapeMs(1);
+  } else if (k === 1) rendreSitesMS(lotId);
+  else if (k === 2) rendrePassages(item);
+  else if (k === 3) rendreNotifications(item);
+  else rendreRecapMS(lotId);
+  rendreDroite(item);
+}
+// Liste des sites à gauche des étapes Passages et Notifications (posée à chaque rendu de l'étape)
+function habillerSites() {
+  if (!etat || !etat.ms) return;
+  const k = etapeMs(); if (k !== 2 && k !== 3) return;
+  const corps = $(".pl-corps"), m = membresDuLot(etat.ms.lotId), courant = m.find(x => x.id === etat.ms.site) || m[0];
+  if (!courant || corps.querySelector(":scope > .pl-ms-cadre")) return;
+  const ok = (x) => k === 2 ? etatsEtapes(x)[1] : etatsEtapes(x)[2];
+  const enfants = [...corps.childNodes];
+  const cadre = document.createElement("div"); cadre.className = "pl-ms-cadre";
+  const tels = Array.isArray(courant.coordonnees) ? courant.coordonnees : courant.coordonnees ? [courant.coordonnees] : [];
+  cadre.innerHTML = `<aside class="pl-ms-liste"><div class="pl-ms-titre">Sites</div>${m.map(x => `<button class="pl-ms-site${x.id === courant.id ? " on" : ""}" data-site="${esc(x.id)}"><span class="pl-ms-ic ${ok(x) ? "ok" : "ko"}">${ok(x) ? "✓" : "✕"}</span><span><b>${esc(x.lot.rang || "?")}.</b> ${esc(nomSite(x))}</span></button>`).join("")}
+      <div class="pl-note" style="margin-top:8px;font-size:11.5px;">${k === 2 ? "✓ passages, agenda et Kizeo prêts" : "✓ client et locataire prévenus"}</div></aside>
+    <div class="pl-ms-main"><div class="pl-ms-entete">📍 Site ${esc(courant.lot.rang || "?")}/${m.length} · <b>${esc(courant.nomClient || "sans contact")}</b>${courant.lot.logement ? " · " + esc(courant.lot.logement) : ""}${tels.length ? " · " + esc(tels.join(" / ")) : ""}${courant.adresse ? ` <span class="pl-note">· ${esc(courant.adresse)}</span>` : ""}</div></div>`;
+  enfants.forEach(n => $(".pl-ms-main", cadre).appendChild(n));
+  corps.appendChild(cadre);
+  cadre.querySelectorAll("[data-site]").forEach(b => b.onclick = async () => {
+    if (k === 2) { clearTimeout(minuteriePassages); minuteriePassages = null; if ((await enregistrerPassages(dossier(), false)) === false) return; }
+    etat.ms.site = b.dataset.site; etat.lignes = null; etat.formManuel = null; etat.syncInitiale = false; rendre();
+  });
+  // Précédent depuis Passages : l'étape Sites
+  const prec = $(".pl-pied [data-a=prec]"); if (prec && k === 2) prec.onclick = () => allerEtapeMs(1);
+}
+// ── Étape Sites : le tableau des sites ──
+// Actions d'un site, sur sa ligne : retirer (saisie par erreur), mettre en attente, annuler, reprendre
+function actionsSite(x, n) {
+  const vierge = !passagesBruts(x).some(p => p.debut || p.kizeoPush);
+  if (x.statut === "Annulé") return `<span class="pl-etat pl-na" title="${esc(x.motifAnnulation || "")}">annulé</span>`;
+  if (x.statut === "En attente") return `<span class="pl-etat pl-att" title="${esc(x.motifAttente || "")}">en attente</span> <button class="pl-btn petit" data-a="msReprendre">Reprendre</button>`;
+  return `<button class="pl-btn petit" data-a="msAttente" title="Ce site seul part dans « En attente » (locataire injoignable, accès…), les autres continuent">En attente…</button>`
+    + `<button class="pl-btn petit" data-a="msAnnuler" style="color:#C0392B;" title="Ce site seul est annulé (refus, logement plus à traiter) : il ne bloque plus la facture du bon">Annuler…</button>`
+    + (n > 1 && vierge ? `<button class="pl-btn petit" data-a="msRetirer" title="Retirer cette ligne saisie par erreur (aucun passage planifié)">✕</button>` : "");
+}
+const CHAMPS_SITE = { nom: "nomClient", adresse: "adresse", email: "emailClient", nature: "nature" };
+function rendreSitesMS(lotId) {
+  const m = membresDuLot(lotId), l = leaderDuLot(lotId);
+  const natures = [...new Set((window.interventions || []).map(i => i.nature).filter(Boolean))].sort();
+  const vierge = (x) => !passagesBruts(x).some(p => p.debut || p.kizeoPush);
+  const lib = (x) => window.LIB_ETAPE && window.fileDe ? window.LIB_ETAPE[window.fileDe(x)] || "" : "";
+  const tels = (x) => (Array.isArray(x.coordonnees) ? x.coordonnees : x.coordonnees ? [x.coordonnees] : []);
+  const champTelSite = (v) => `<input data-c="tel" value="${esc(v)}" placeholder="06… (curateur, fils…)">`;
+  $(".pl-corps").innerHTML = `
+    <p class="pl-intro">Un site par ligne : un logement, un local, un bâtiment ou une autre adresse. Chacun aura ses passages, son rendez-vous agenda, ses rapports Kizeo et ses notifications. Tout s'enregistre au fur et à mesure.</p>
+    <datalist id="plMsNatures">${natures.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
+    <table class="pl-table pl-ms-table"><thead><tr><th>N°</th><th>Contact sur place</th><th>Précision</th><th>Adresse</th><th>Téléphone(s)</th><th>Email</th><th>Nature</th><th>Étape</th></tr></thead>
+    <tbody>${m.map(x => `<tr data-id="${esc(x.id)}">
+      <td class="pl-cercle">${esc(x.lot.rang || "?")}</td>
+      <td><input data-c="nom" value="${esc(x.nomClient)}" placeholder="Locataire, gardien…"></td>
+      <td><input data-c="logement" value="${esc(x.lot.logement)}" placeholder="Bât. / étage / appt"></td>
+      <td><input data-c="adresse" value="${esc(x.adresse)}" placeholder="${esc(l.adresse || "Adresse")}"></td>
+      <td><div class="pl-ms-tels">${(tels(x).length ? tels(x) : [""]).map(champTelSite).join("")}<button type="button" class="pl-btn petit" data-a="msTel" title="Ajouter un numéro pour ce site">+ numéro</button></div></td>
+      <td><input data-c="email" value="${esc(x.emailClient)}" placeholder="facultatif"></td>
+      <td><input data-c="nature" value="${esc(x.nature)}" list="plMsNatures"></td>
+      <td><div class="pl-ms-act">${x.statut === "Annulé" || x.statut === "En attente" ? "" : `<span class="pl-note">${esc(lib(x))}</span>`}${actionsSite(x, m.length)}</div></td></tr>`).join("")}</tbody></table>
+    <div class="pl-actions"><button class="pl-btn" data-a="msAjout">+ Ajouter un site</button><span class="pl-note">${m.length < 2 ? "Ajoute au moins un 2e site." : m.length + " sites"}</span></div>`;
+  const styleChamp = "width:100%;min-width:90px;height:32px;border:1px solid rgba(13,27,42,.15);border-radius:6px;padding:0 8px;font:inherit;font-size:12.5px;";
+  document.querySelectorAll(".pl-ms-table input").forEach(i => { i.style.cssText = styleChamp; });
+  // Plusieurs numéros par site : une case par numéro
+  document.querySelectorAll("[data-a=msTel]").forEach(b => b.onclick = () => {
+    b.insertAdjacentHTML("beforebegin", champTelSite(""));
+    const n = b.previousElementSibling; n.style.cssText = styleChamp; n.focus();
+  });
+  // Enregistrement champ par champ, à la sortie du champ
+  $(".pl-corps").onchange = async (ev) => {
+    const inp = ev.target.closest("[data-c]"); if (!inp) return;
+    const x = membresDuLot(lotId).find(y => y.id === inp.closest("tr").dataset.id); if (!x) return;
+    const c = inp.dataset.c, v = inp.value.trim();
+    const maj = c === "logement" ? { lot: { ...x.lot, logement: v } }
+      : c === "tel" ? { coordonnees: [...inp.closest("tr").querySelectorAll("[data-c=tel]")].map(t => t.value.trim()).filter(Boolean) }
+      : { [CHAMPS_SITE[c]]: v };
+    try { await window._updateSuivi(x.id, { ...maj, updatedAt: new Date().toISOString() }); indiquerAuto("Enregistré ✓"); }
+    catch (e) { showToast("Erreur à l'enregistrement : " + e.message, true); }
+  };
+  $("[data-a=msAjout]").onclick = async (ev) => {
+    ev.target.disabled = true;
+    const rang = membresDuLot(lotId).reduce((mx, x) => Math.max(mx, x.lot.rang || 0), 0) + 1;
+    const data = {}; CHAMPS_BT.forEach(k => { if (l[k] !== undefined) data[k] = l[k]; });
+    const maintenant = new Date().toISOString();
+    Object.assign(data, { nature: l.nature || "", nomClient: "", coordonnees: [], emailClient: "", lot: { id: lotId, rang, logement: "" }, statut: "À traiter", passages: [], validatedAt: maintenant, createdAt: maintenant, updatedAt: maintenant,
+      journal: [{ at: maintenant, par: "", texte: "Site " + rang + " ajouté au bon multi-sites" }] });
+    try { await window._addSuivi(data); await pause(700); rendre(); const der = [...document.querySelectorAll(".pl-ms-table tbody tr")].pop(); if (der) der.querySelector("input").focus(); }
+    catch (e) { showToast("Ajout impossible : " + e.message, true); ev.target.disabled = false; }
+  };
+  document.querySelectorAll("[data-a=msRetirer]").forEach(b => b.onclick = async () => {
+    const x = membresDuLot(lotId).find(y => y.id === b.closest("tr").dataset.id); if (!x) return;
+    if (!confirm("Retirer le site " + (x.lot.rang || "") + " (" + nomSite(x) + ") du bon ?\n\nIl n'a aucun passage planifié : son dossier est supprimé.")) return;
+    try {
+      await window._deleteSuivi(x.id);
+      window.interventions = (window.interventions || []).filter(i => i.id !== x.id);
+      if (etat.ms.site === x.id) etat.ms.site = null;
+      await pause(400); rendre();
+    } catch (e) { showToast("Retrait impossible : " + e.message, true); }
+  });
+  const siteDe = (b) => membresDuLot(lotId).find(y => y.id === b.closest("tr").dataset.id);
+  const apres = () => pause(500).then(() => { if (etat) rendre(); });
+  document.querySelectorAll("[data-a=msAttente]").forEach(b => b.onclick = () => { const x = siteDe(b); if (x) mettreEnAttente(x, apres); });
+  document.querySelectorAll("[data-a=msAnnuler]").forEach(b => b.onclick = () => { const x = siteDe(b); if (x) annulerDossier(x, apres); });
+  document.querySelectorAll("[data-a=msReprendre]").forEach(b => b.onclick = async () => { const x = siteDe(b); if (x && window.reprendreAttente) { await window.reprendreAttente(x.id); apres(); } });
+  pied(`<button class="pl-btn" data-a="prec">← Précédent</button><span class="pl-espace"></span><span class="pl-note" id="plAuto" style="margin-right:8px;">Enregistrement automatique</span><button class="pl-btn prim" data-a="suiv">Continuer →</button>`);
+  $(".pl-pied [data-a=prec]").onclick = () => allerEtapeMs(0);
+  $(".pl-pied [data-a=suiv]").onclick = async () => {
+    const ae = document.activeElement; if (ae && ae.dataset && ae.dataset.c) { ae.blur(); await pause(600); }
+    const mm = membresDuLot(lotId);
+    if (mm.length < 2) { alert("Un bon multi-sites a au moins 2 sites. Ajoute les autres sites, ou repasse en « Un seul site » à l'étape Bon."); return; }
+    const sans = mm.filter(x => !(x.nomClient || "").trim() && !(x.lot.logement || "").trim());
+    if (sans.length) { alert("Indique au moins le contact ou la précision pour le site " + sans.map(x => x.lot.rang).join(", ") + "."); return; }
+    etat.ms.site = (mm.find(x => !etatsEtapes(x)[1]) || mm[0]).id;
+    allerEtapeMs(2);
+  };
+}
+// ── Récapitulatif multi-sites : « Terminer » passe En cours chaque site prêt ──
+const AVANT_EN_COURS = ["À traiter", "Nouveau", "", undefined, null];
+function rendreRecapMS(lotId) {
+  const m = membresDuLot(lotId);
+  const b_ = (cls, t) => `<span class="pl-etat pl-${cls}">${t}</span>`;
+  const lignes = m.map(x => {
+    const mp = manquesPlanification(x), mn = manquesNotification(x);
+    const enCours = !AVANT_EN_COURS.includes(x.statut);
+    return `<tr><td class="pl-cercle">${esc(x.lot.rang || "?")}</td><td style="text-align:left;"><b>${esc(nomSite(x))}</b>${x.adresse ? `<div class="pl-note">${esc(x.adresse)}</div>` : ""}</td>
+      <td>${mp.length ? b_("ko", "✕ " + mp.length + " à faire") : b_("ok", "✓")}</td><td>${!actifs(x).length ? b_("na", "–") : mn.length ? b_("att", "! à faire") : b_("ok", "✓")}</td>
+      <td>${enCours ? b_("ok", "En cours") : mp.length ? b_("na", "reste en Planification") : b_("att", "passera En cours")}</td>
+      <td><button class="pl-btn petit" data-site="${esc(x.id)}">Voir</button></td></tr>`;
+  });
+  $(".pl-corps").innerHTML = `
+    <p class="pl-intro">Chaque site passe « En cours » dès qu'il est planifié, sans attendre les autres. Les sites pas encore prêts restent en Planification : tu y reviens quand tu as les dates.</p>
+    <table class="pl-table pl-recap"><thead><tr><th>N°</th><th>Site</th><th>Passages, agenda & Kizeo</th><th>Notifications</th><th>Après « Terminer »</th><th></th></tr></thead><tbody>${lignes.join("")}</tbody></table>
+    <p class="pl-note" style="margin-top:12px;">La facture du bon partira quand le 1er passage de chaque site sera fait (Suivi, À facturer).</p>`;
+  document.querySelectorAll(".pl-corps [data-site]").forEach(b => b.onclick = () => { etat.ms.site = b.dataset.site; allerEtapeMs(2); });
+  pied(`<button class="pl-btn" data-a="prec">← Précédent</button><span class="pl-espace"></span><button class="pl-btn prim" data-a="fin">Terminer</button>`);
+  $(".pl-pied [data-a=prec]").onclick = () => allerEtapeMs(3);
+  $(".pl-pied [data-a=fin]").onclick = async () => {
+    const mm = membresDuLot(lotId);
+    const prets = mm.filter(x => !manquesPlanification(x).length && AVANT_EN_COURS.includes(x.statut));
+    const restent = mm.filter(x => manquesPlanification(x).length && AVANT_EN_COURS.includes(x.statut));
+    const sansNotif = prets.filter(x => manquesNotification(x).length);
+    if (sansNotif.length && !confirm("Rappel : notifications pas faites pour " + sansNotif.map(x => x.lot.rang + ". " + nomSite(x)).join(", ") + ".\n\nPasser quand même ces sites En cours ? Tu pourras notifier depuis le Pilotage.")) return;
+    for (const x of prets) await window._updateSuivi(x.id, { statut: "En cours", updatedAt: new Date().toISOString() });
+    showToast((prets.length ? prets.length + " site" + (prets.length > 1 ? "s" : "") + " passé" + (prets.length > 1 ? "s" : "") + " En cours" : "Aucun nouveau site prêt") + (restent.length ? " · " + restent.length + " encore en Planification" : ""));
+    fermer();
+  };
+}
+// Bouton « + Site » du Suivi : le parcours du bon, sur l'étape Sites
+function ouvrirLogementsLot(id) { ouvrirPlanification(id, 0, { vue: "sites" }); }
+window.ouvrirLogementsLot = ouvrirLogementsLot;
 window.ouvrirPlanification = ouvrirPlanification;
 // Menu ⋯ du Suivi : annulation de la commande (étape Dossier, bouton déclenché d'office)
 window.annulerCommandePlanif = (id) => { ouvrirPlanification(id, 0); setTimeout(() => { const b = $("[data-a=annuler]"); if (b) b.click(); }, 50); };
