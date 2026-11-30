@@ -3011,6 +3011,9 @@ window.openNotifFromRow = function(id) {
 };
 
 window.openNotifFromItem = async function(item) {
+  // Mode « bon multi-sites » (30/11) remis à zéro : onglets locataire, SMS et rappel visibles
+  window._nsLot = null;
+  ['nsTabLocataire', 'nsTabSms', 'nsTabRappel'].forEach(function(id){ var b = document.getElementById(id); if (b) b.style.display = ''; });
   const client = item.client;
   // Un jumeau est la même visite que son passage principal : une seule date annoncée.
   // Un passage annulé n'est plus annoncé (16/11).
@@ -3042,6 +3045,36 @@ window.openNotifFromItem = async function(item) {
 
   switchNotifTab('bailleur');
   document.getElementById('modalNotifSuivi').classList.add('open');
+};
+
+// ── BON MULTI-SITES : un seul mail au client pour tous les sites (30/11) ──
+// Le message habituel (modèle de confirmation de rendez-vous) reçoit, à la place des dates, la liste
+// des sites avec leurs passages. Après l'envoi, chaque site est noté « client prévenu ». Les
+// locataires restent prévenus site par site.
+function passagesAnnonces(item) {
+  return (item.passages || []).filter(function(p){ return p && typeof p === 'object' && !p.jumeau && p.statut !== 'annule' && p.debut; });
+}
+window.sitesANotifierBon = function(lotId) {
+  return membresLot(lotId).filter(function(s){ return s.statut !== 'Annulé' && passagesAnnonces(s).length; });
+};
+window.openNotifBonMultiSites = async function(lotId) {
+  var tous = membresLot(lotId), sites = window.sitesANotifierBon(lotId);
+  if (!sites.length) { alert("Aucun site du bon n'a encore de passage daté : planifie d'abord les passages."); return; }
+  var t = tous.find(function(x){ return x.id === lotId; }) || sites[0];
+  window._nsCurrentItemId = sites[0].id;
+  window._nsCurrentClient = t.client || '';
+  await window.openNotifFromItem(t);
+  var blocs = sites.map(function(s){
+    var titre = [s.nomClient || ('Site ' + (s.lot.rang || '')), s.lot.logement ? '(' + s.lot.logement + ')' : ''].filter(Boolean).join(' ')
+      + (s.adresse && s.adresse !== t.adresse ? ' — ' + s.adresse : '');
+    return titre + '\n' + lignesPassagesAnnonce(passagesAnnonces(s)).split('\n').map(function(l){ return '   ' + l; }).join('\n');
+  });
+  var c = buildClientRdvContent(t.client, t.bc || '', t.pl || '', t.devis || '', blocs.join('\n\n'), t.adresse || '', t.nature || '');
+  document.getElementById('nsSubject').value = c.subject;
+  document.getElementById('nsBody').value = c.body;
+  window._nsLot = { lotId: lotId, ids: sites.map(function(s){ return s.id; }) };
+  ['nsTabLocataire', 'nsTabSms', 'nsTabRappel'].forEach(function(id){ var b = document.getElementById(id); if (b) b.style.display = 'none'; });
+  switchNotifTab('bailleur');
 };
 
 // ── REPORT DE RENDEZ-VOUS (16/11) ──
@@ -3459,6 +3492,16 @@ window.sendNotifSuivi = async function() {
       }
       if (window._updateSuiviNotifArray) window._updateSuiviNotifArray(itemId, field, ts);
       if (window._noterNotifPassages) window._noterNotifPassages(itemId, isLoc ? 'locataire' : 'bailleur', ts);
+      // Bon multi-sites : le mail unique vaut notification client pour chaque site annoncé
+      if (!isLoc && window._nsLot && window._nsLot.ids) {
+        window._nsLot.ids.filter(function(id){ return id !== itemId; }).forEach(function(id){
+          var ix = interventions.findIndex(function(i){ return i.id === id; });
+          if (ix !== -1) { var a2 = toNotifArray(interventions[ix].notifBailleur); a2.push(ts); interventions[ix].notifBailleur = a2; }
+          if (window._updateSuiviNotifArray) window._updateSuiviNotifArray(id, 'notifBailleur', ts);
+          if (window._noterNotifPassages) window._noterNotifPassages(id, 'bailleur', ts);
+        });
+        window.interventions = interventions;
+      }
       // Report (16/11) : la fiche garde la trace de qui a été prévenu du report, et quand
       if (window._nsReport && window._nsReport.itemId === itemId && window._noterReport && (isLoc ? window._nsReport.loc : window._nsReport.client)) {
         window._noterReport(itemId, isLoc ? 'loc' : 'client', ts, recipients.slice(0, sent)).catch(function(e){ console.warn('report :', e.message); });

@@ -41,6 +41,7 @@ const CSS_MS = `
 .pl-ms-ic{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;flex-shrink:0;}
 .pl-ms-ic.ok{background:#1DA870;color:#fff;}.pl-ms-ic.ko{background:#FDECEA;color:#C0392B;}
 .pl-ms-main{flex:1;min-width:0;}
+.pl-ms-bon-notif{display:flex;align-items:center;gap:12px;margin:0 0 14px;padding:10px 14px;border-radius:10px;background:#EEF2FF;border:1px solid #C7D2FE;font-size:13px;}
 .pl-ms-entete{margin:0 0 12px;padding:8px 12px;border-radius:8px;background:#F5F7FF;border:1px solid #DDE3F0;font-size:13px;}
 .pl-ms-table{display:block;overflow-x:auto;}
 .pl-ms-table td{padding:4px 4px;vertical-align:top;}
@@ -2156,6 +2157,18 @@ function habillerSites() {
     <div class="pl-ms-main"><div class="pl-ms-entete">📍 Site ${esc(courant.lot.rang || "?")}/${membresDuLot(etat.ms.lotId).length} · <b>${esc(courant.nomClient || "sans contact")}</b>${courant.lot.logement ? " · " + esc(courant.lot.logement) : ""}${tels.length ? " · " + esc(tels.join(" / ")) : ""}${courant.adresse ? ` <span class="pl-note">· ${esc(courant.adresse)}</span>` : ""}</div></div>`;
   enfants.forEach(n => $(".pl-ms-main", cadre).appendChild(n));
   corps.appendChild(cadre);
+  // Notifications : le client reçoit un seul mail pour tous les sites (30/11) ; la ligne Client du site disparaît
+  if (k === 3) {
+    const lig = $(".pl-ms-main [data-a=client]", cadre); if (lig) lig.closest("tr").style.display = "none";
+    const aAnnoncer = window.sitesANotifierBon ? window.sitesANotifierBon(etat.ms.lotId) : [];
+    const prevenu = (x) => passagesBruts(x).filter(p => !p.jumeau && p.statut !== "annule" && p.debut).every(p => { const n = norm(x, p); return n && window.notifOk(window.notifPassage(x, n, "notifBailleur")); });
+    const faits = aAnnoncer.filter(prevenu).length, sansDate = m.length - aAnnoncer.length;
+    const l = leaderDuLot(etat.ms.lotId);
+    cadre.insertAdjacentHTML("beforebegin", `<div class="pl-ms-bon-notif"><div style="flex:1;"><b>Client · ${esc(l.client || "")}</b> — un seul mail pour tous les sites
+        <div class="pl-note">${aAnnoncer.length ? `${faits}/${aAnnoncer.length} site${aAnnoncer.length > 1 ? "s" : ""} déjà annoncé${faits > 1 ? "s" : ""} au client` : "aucun site n'a encore de passage daté"}${sansDate ? ` · ${sansDate} site${sansDate > 1 ? "s" : ""} sans date (pas dans le mail)` : ""}</div></div>
+        ${aAnnoncer.length ? `<button class="pl-btn indigo" data-a="msNotifClient">${faits === aAnnoncer.length ? "Renotifier le client" : "Notifier le client"} (tous les sites)</button>` : ""}</div>`);
+    const bn = $("[data-a=msNotifClient]"); if (bn) bn.onclick = () => window.openNotifBonMultiSites && window.openNotifBonMultiSites(etat.ms.lotId);
+  }
   cadre.querySelectorAll("[data-site]").forEach(b => b.onclick = async () => {
     if (k === 2) { clearTimeout(minuteriePassages); minuteriePassages = null; if ((await enregistrerPassages(dossier(), false)) === false) return; }
     etat.ms.site = b.dataset.site; etat.lignes = null; etat.formManuel = null; etat.syncInitiale = false; rendre();
