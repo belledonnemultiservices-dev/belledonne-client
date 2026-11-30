@@ -2166,8 +2166,32 @@ function habillerSites() {
     const l = leaderDuLot(etat.ms.lotId);
     cadre.insertAdjacentHTML("beforebegin", `<div class="pl-ms-bon-notif"><div style="flex:1;"><b>Client · ${esc(l.client || "")}</b> — un seul mail pour tous les sites
         <div class="pl-note">${aAnnoncer.length ? `${faits}/${aAnnoncer.length} site${aAnnoncer.length > 1 ? "s" : ""} déjà annoncé${faits > 1 ? "s" : ""} au client` : "aucun site n'a encore de passage daté"}${sansDate ? ` · ${sansDate} site${sansDate > 1 ? "s" : ""} sans date (pas dans le mail)` : ""}</div></div>
-        ${aAnnoncer.length ? `<button class="pl-btn indigo" data-a="msNotifClient">${faits === aAnnoncer.length ? "Renotifier le client" : "Notifier le client"} (tous les sites)</button>` : ""}</div>`);
+        ${aAnnoncer.length ? `<button class="pl-lien" data-a="msManOuvrir" title="Client prévenu par téléphone, SMS ou email hors application : valide la notification de tous les sites datés">Prévenu autrement ?</button><button class="pl-btn indigo" data-a="msNotifClient">${faits === aAnnoncer.length ? "Renotifier le client" : "Notifier le client"} (tous les sites)</button>` : ""}</div>`);
     const bn = $("[data-a=msNotifClient]"); if (bn) bn.onclick = () => window.openNotifBonMultiSites && window.openNotifBonMultiSites(etat.ms.lotId);
+    // Client prévenu autrement (30/11) : une validation manuelle pour tous les sites datés du bon
+    const auj = new Date(), iso = auj.getFullYear() + "-" + String(auj.getMonth() + 1).padStart(2, "0") + "-" + String(auj.getDate()).padStart(2, "0");
+    if (etat.ms.manuelBon) cadre.insertAdjacentHTML("beforebegin", `<div class="pl-ms-bon-notif" style="flex-direction:column;align-items:stretch;background:#F5F7FF;"><div class="pl-manuel-form">
+        <b>Client prévenu autrement</b>
+        <label>Le <input type="date" data-mb="date" value="${iso}" max="${iso}"></label>
+        <label>Par <select data-mb="moyen">${MOYENS_NOTIF.map(([v, lib]) => `<option value="${v}">${lib}</option>`).join("")}</select></label>
+        <input type="text" data-mb="note" placeholder="Note (facultatif)" style="flex:1;min-width:140px;">
+        <button class="pl-btn" data-a="msManAnnuler">Annuler</button><button class="pl-btn prim" data-a="msManValider">Valider</button></div>
+        <div class="pl-note" style="margin-top:6px;">Vaut pour les ${aAnnoncer.length} site${aAnnoncer.length > 1 ? "s" : ""} datés du bon (${aAnnoncer.map(x => esc(x.nomClient || "site " + x.lot.rang)).join(", ")}). Aucun email n'est envoyé.</div></div>`);
+    const mo = $("[data-a=msManOuvrir]"); if (mo) mo.onclick = () => { etat.ms.manuelBon = true; rendre(); };
+    const ma = $("[data-a=msManAnnuler]"); if (ma) ma.onclick = () => { etat.ms.manuelBon = false; rendre(); };
+    const mv = $("[data-a=msManValider]"); if (mv) mv.onclick = async () => {
+      const val = (k) => ($(`[data-mb=${k}]`) || {}).value || "";
+      const jour = val("date");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(jour) || jour > iso) { alert("Choisis une date valide, pas dans le futur."); return; }
+      const ts = jour === iso ? new Date().toISOString() : new Date(jour + "T12:00:00").toISOString();
+      mv.disabled = true; mv.textContent = "Enregistrement…";
+      try {
+        for (const x of (window.sitesANotifierBon ? window.sitesANotifierBon(etat.ms.lotId) : [])) await window._validerNotifManuelle(x.id, "bailleur", ts, val("moyen"), val("note").trim());
+        etat.ms.manuelBon = false;
+        showToast("Client : notification validée pour tous les sites datés");
+        rendre();
+      } catch (e) { alert("Enregistrement impossible : " + e.message); mv.disabled = false; mv.textContent = "Valider"; }
+    };
   }
   cadre.querySelectorAll("[data-site]").forEach(b => b.onclick = async () => {
     if (k === 2) { clearTimeout(minuteriePassages); minuteriePassages = null; if ((await enregistrerPassages(dossier(), false)) === false) return; }
