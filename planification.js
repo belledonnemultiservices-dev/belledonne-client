@@ -2036,6 +2036,8 @@ function blocLot(item) {
 // Les étapes Passages et Notifications sont celles d'un dossier normal, appliquées au site choisi.
 const ETAPES_MS = ["Bon", "Sites", "Passages, agenda & Kizeo", "Notifications", "Récapitulatif"];
 const nomSite = (x) => [x.nomClient || "", x.lot && x.lot.logement ? "(" + x.lot.logement + ")" : ""].filter(Boolean).join(" ") || "site sans nom";
+// Sites à planifier et à notifier : tous sauf les annulés (ils restent dans le tableau Sites et le Récapitulatif)
+const sitesActifs = (lotId) => membresDuLot(lotId).filter(x => x.statut !== "Annulé");
 const leaderDuLot = (lotId) => { const m = membresDuLot(lotId); return m.find(x => x.id === lotId) || m[0] || null; };
 const bonMsOk = (lotId) => { const l = leaderDuLot(lotId); return !!(l && l.adresse && (l.bc || l.pl || l.devis)); };
 const sitesMsOk = (lotId) => { const m = membresDuLot(lotId); return m.length >= 2 && m.every(x => (x.nomClient || "").trim() || (x.lot.logement || "").trim()); };
@@ -2095,12 +2097,12 @@ function brancherChoixSites(item) {
   });
 }
 function rendreEtapesMS() {
-  const lotId = etat.ms.lotId, l = leaderDuLot(lotId), m = membresDuLot(lotId), k = etapeMs();
+  const lotId = etat.ms.lotId, l = leaderDuLot(lotId), m = membresDuLot(lotId), ma = sitesActifs(lotId), k = etapeMs();
   const ref = l.bc ? "BC " + l.bc : l.pl ? "PL " + l.pl : l.devis ? "Devis " + l.devis : "Sans référence";
-  const faits = [bonMsOk(lotId), sitesMsOk(lotId), m.length > 0 && m.every(x => etatsEtapes(x)[1]), m.length > 0 && m.every(x => etatsEtapes(x)[2])];
+  const faits = [bonMsOk(lotId), sitesMsOk(lotId), ma.length > 0 && ma.every(x => etatsEtapes(x)[1]), ma.length > 0 && ma.every(x => etatsEtapes(x)[2])];
   const td = typeDroite(etat.etape);
   $(".pl-tete").innerHTML = `
-    <div class="pl-titre"><div style="flex:1"><h2>Planifier · ${esc(ref)} · <span style="color:#4338CA;">multi-sites</span></h2><small>${esc(l.client || "")}${l.nature ? " · " + esc(l.nature) : ""} · ${m.length} site${m.length > 1 ? "s" : ""}</small></div>
+    <div class="pl-titre"><div style="flex:1"><h2>Planifier · ${esc(ref)} · <span style="color:#4338CA;">multi-sites</span></h2><small>${esc(l.client || "")}${l.nature ? " · " + esc(l.nature) : ""} · ${m.length} site${m.length > 1 ? "s" : ""}${m.length > ma.length ? " dont " + (m.length - ma.length) + " annulé" + (m.length - ma.length > 1 ? "s" : "") : ""}</small></div>
       ${td && etat.droiteFermee[etat.etape] ? `<button class="pl-voir-droite" data-a="droite">${td === "pdf" ? "📄 Afficher le PDF" : "📅 Afficher l'agenda"}</button>` : ""}
       <button class="pl-fermer" data-a="fermer" title="Fermer (tout est déjà enregistré)">×</button></div>
     <div class="pl-etapes">${ETAPES_MS.map((nom, i) => `<div class="pl-etape${i === k ? " active" : ""}${i < 4 && faits[i] ? " faite" : ""}" data-ms="${i}"><span class="pl-num">${i < 4 && faits[i] ? "✓" : i + 1}</span>${nom}</div>`).join("")}</div>`;
@@ -2119,8 +2121,9 @@ function rendreMS() {
   etat.ms.lotId = lotId;
   const m = membresDuLot(lotId);
   if (!m.length) { fermer(); return; }
-  if (!m.some(x => x.id === etat.ms.site)) etat.ms.site = m[0].id;
   const k = etapeMs();
+  const choisis = k >= 2 ? sitesActifs(lotId) : m;
+  if (!choisis.some(x => x.id === etat.ms.site)) etat.ms.site = (choisis[0] || m[0]).id;
   etat.id = k === 0 ? leaderDuLot(lotId).id : etat.ms.site;
   const item = dossier();
   viderDossier();
@@ -2142,15 +2145,15 @@ function rendreMS() {
 function habillerSites() {
   if (!etat || !etat.ms) return;
   const k = etapeMs(); if (k !== 2 && k !== 3) return;
-  const corps = $(".pl-corps"), m = membresDuLot(etat.ms.lotId), courant = m.find(x => x.id === etat.ms.site) || m[0];
+  const corps = $(".pl-corps"), m = sitesActifs(etat.ms.lotId), courant = m.find(x => x.id === etat.ms.site) || m[0];
   if (!courant || corps.querySelector(":scope > .pl-ms-cadre")) return;
   const ok = (x) => k === 2 ? etatsEtapes(x)[1] : etatsEtapes(x)[2];
   const enfants = [...corps.childNodes];
   const cadre = document.createElement("div"); cadre.className = "pl-ms-cadre";
   const tels = Array.isArray(courant.coordonnees) ? courant.coordonnees : courant.coordonnees ? [courant.coordonnees] : [];
-  cadre.innerHTML = `<aside class="pl-ms-liste"><div class="pl-ms-titre">Sites</div>${m.map(x => `<button class="pl-ms-site${x.id === courant.id ? " on" : ""}" data-site="${esc(x.id)}"><span class="pl-ms-ic ${ok(x) ? "ok" : "ko"}">${ok(x) ? "✓" : "✕"}</span><span><b>${esc(x.lot.rang || "?")}.</b> ${esc(nomSite(x))}</span></button>`).join("")}
+  cadre.innerHTML = `<aside class="pl-ms-liste"><div class="pl-ms-titre">Sites</div>${m.map(x => `<button class="pl-ms-site${x.id === courant.id ? " on" : ""}" data-site="${esc(x.id)}">${x.statut === "En attente" ? `<span class="pl-ms-ic" style="background:#FFF4E5;color:#B45309;" title="En attente : ${esc(x.motifAttente || "")}">⏸</span>` : `<span class="pl-ms-ic ${ok(x) ? "ok" : "ko"}">${ok(x) ? "✓" : "✕"}</span>`}<span><b>${esc(x.lot.rang || "?")}.</b> ${esc(nomSite(x))}</span></button>`).join("")}
       <div class="pl-note" style="margin-top:8px;font-size:11.5px;">${k === 2 ? "✓ passages, agenda et Kizeo prêts" : "✓ client et locataire prévenus"}</div></aside>
-    <div class="pl-ms-main"><div class="pl-ms-entete">📍 Site ${esc(courant.lot.rang || "?")}/${m.length} · <b>${esc(courant.nomClient || "sans contact")}</b>${courant.lot.logement ? " · " + esc(courant.lot.logement) : ""}${tels.length ? " · " + esc(tels.join(" / ")) : ""}${courant.adresse ? ` <span class="pl-note">· ${esc(courant.adresse)}</span>` : ""}</div></div>`;
+    <div class="pl-ms-main"><div class="pl-ms-entete">📍 Site ${esc(courant.lot.rang || "?")}/${membresDuLot(etat.ms.lotId).length} · <b>${esc(courant.nomClient || "sans contact")}</b>${courant.lot.logement ? " · " + esc(courant.lot.logement) : ""}${tels.length ? " · " + esc(tels.join(" / ")) : ""}${courant.adresse ? ` <span class="pl-note">· ${esc(courant.adresse)}</span>` : ""}</div></div>`;
   enfants.forEach(n => $(".pl-ms-main", cadre).appendChild(n));
   corps.appendChild(cadre);
   cadre.querySelectorAll("[data-site]").forEach(b => b.onclick = async () => {
@@ -2243,26 +2246,28 @@ function rendreSitesMS(lotId) {
     if (mm.length < 2) { alert("Un bon multi-sites a au moins 2 sites. Ajoute les autres sites, ou repasse en « Un seul site » à l'étape Bon."); return; }
     const sans = mm.filter(x => !(x.nomClient || "").trim() && !(x.lot.logement || "").trim());
     if (sans.length) { alert("Indique au moins le contact ou la précision pour le site " + sans.map(x => x.lot.rang).join(", ") + "."); return; }
-    etat.ms.site = (mm.find(x => !etatsEtapes(x)[1]) || mm[0]).id;
+    const act = mm.filter(x => x.statut !== "Annulé");
+    etat.ms.site = (act.find(x => !etatsEtapes(x)[1]) || act[0] || mm[0]).id;
     allerEtapeMs(2);
   };
 }
 // ── Récapitulatif multi-sites : « Terminer » passe En cours chaque site prêt ──
 const AVANT_EN_COURS = ["À traiter", "Nouveau", "", undefined, null];
 function rendreRecapMS(lotId) {
-  const m = membresDuLot(lotId);
+  const m = sitesActifs(lotId), annules = membresDuLot(lotId).filter(x => x.statut === "Annulé");
   const b_ = (cls, t) => `<span class="pl-etat pl-${cls}">${t}</span>`;
+  const lignesAnnulees = annules.map(x => `<tr style="opacity:.55;"><td class="pl-cercle">${esc(x.lot.rang || "?")}</td><td style="text-align:left;"><b>${esc(nomSite(x))}</b>${x.motifAnnulation ? `<div class="pl-note">${esc(x.motifAnnulation)}</div>` : ""}</td><td colspan="4">${b_("na", "site annulé")}</td></tr>`);
   const lignes = m.map(x => {
     const mp = manquesPlanification(x), mn = manquesNotification(x);
     const enCours = !AVANT_EN_COURS.includes(x.statut);
     return `<tr><td class="pl-cercle">${esc(x.lot.rang || "?")}</td><td style="text-align:left;"><b>${esc(nomSite(x))}</b>${x.adresse ? `<div class="pl-note">${esc(x.adresse)}</div>` : ""}</td>
       <td>${mp.length ? b_("ko", "✕ " + mp.length + " à faire") : b_("ok", "✓")}</td><td>${!actifs(x).length ? b_("na", "–") : mn.length ? b_("att", "! à faire") : b_("ok", "✓")}</td>
-      <td>${enCours ? b_("ok", "En cours") : mp.length ? b_("na", "reste en Planification") : b_("att", "passera En cours")}</td>
+      <td>${x.statut === "En attente" ? b_("att", "⏸ en attente") : enCours ? b_("ok", "En cours") : mp.length ? b_("na", "reste en Planification") : b_("att", "passera En cours")}</td>
       <td><button class="pl-btn petit" data-site="${esc(x.id)}">Voir</button></td></tr>`;
   });
   $(".pl-corps").innerHTML = `
     <p class="pl-intro">Chaque site passe « En cours » dès qu'il est planifié, sans attendre les autres. Les sites pas encore prêts restent en Planification : tu y reviens quand tu as les dates.</p>
-    <table class="pl-table pl-recap"><thead><tr><th>N°</th><th>Site</th><th>Passages, agenda & Kizeo</th><th>Notifications</th><th>Après « Terminer »</th><th></th></tr></thead><tbody>${lignes.join("")}</tbody></table>
+    <table class="pl-table pl-recap"><thead><tr><th>N°</th><th>Site</th><th>Passages, agenda & Kizeo</th><th>Notifications</th><th>Après « Terminer »</th><th></th></tr></thead><tbody>${lignes.join("") + lignesAnnulees.join("")}</tbody></table>
     <p class="pl-note" style="margin-top:12px;">La facture du bon partira quand le 1er passage de chaque site sera fait (Suivi, À facturer).</p>`;
   document.querySelectorAll(".pl-corps [data-site]").forEach(b => b.onclick = () => { etat.ms.site = b.dataset.site; allerEtapeMs(2); });
   pied(`<button class="pl-btn" data-a="prec">← Précédent</button><span class="pl-espace"></span><button class="pl-btn prim" data-a="fin">Terminer</button>`);
