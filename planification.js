@@ -584,13 +584,15 @@ function brancherAttenteAnnulation(item) {
 }
 // Décidé le 15/11 : motif obligatoire, rangé dans son propre champ (affiché dans l'onglet
 // En attente), et non plus ajouté aux notes internes. `suite` : fermer la fenêtre, ou redessiner.
+// Site d'un bon multi-sites : les messages nomment le site, pour qu'on ne croie pas toucher tout le bon
+const libSite = (it) => it.lot ? "site " + (it.lot.rang || "") + " (" + nomSite(it) + ")" : "";
 async function mettreEnAttente(it, suite) {
-    const motif = demanderMotif("Motif de la mise en attente (obligatoire) :\nex. locataire injoignable, code d'accès manquant…", "mettre le dossier en attente");
+    const motif = demanderMotif(it.lot ? "Motif de la mise en attente du " + libSite(it) + " (obligatoire) :\nex. locataire injoignable, code d'accès manquant…\n\nLes autres sites du bon ne sont pas touchés." : "Motif de la mise en attente (obligatoire) :\nex. locataire injoignable, code d'accès manquant…", it.lot ? "mettre ce site en attente" : "mettre le dossier en attente");
     if (!motif) return;
     if ($("#plClient")) viderDossier(); // la saisie en cours part avant
     const maintenant = new Date().toISOString();
     await window._updateSuivi(it.id, { statut: "En attente", motifAttente: motif, attenteDepuis: maintenant, updatedAt: maintenant });
-    showToast("Dossier mis en attente");
+    showToast(it.lot ? "Site " + (it.lot.rang || "") + " mis en attente" : "Dossier mis en attente");
     suite();
 }
 // Décidé le 15/11 : annulation de la commande, motif obligatoire. Les rendez-vous agenda déjà
@@ -602,9 +604,9 @@ async function annulerDossier(it, suite) {
     const kizeo = ps.filter(p => p.kizeoPush).map(p => "• Passage " + p.num + (p.libelle ? " " + p.libelle : "") + (p.debut ? " du " + (window.fmtDate ? window.fmtDate(p.debut) : p.debut.substring(0, 10)) : "")
       + " : « " + (p.kizeoPush.libelle || p.titre || titreDefaut(it, p)) + " »" + (p.kizeoPush.technicien ? " (chez " + p.kizeoPush.technicien + ")" : ""));
     const avecKizeo = kizeo.length;
-    const motif = demanderMotif(estTache(it) ? "Motif de l'annulation de la tâche (obligatoire) :" : "Motif de l'annulation de la commande (obligatoire) :\nex. annulée par le bailleur, doublon, locataire parti…", estTache(it) ? "annuler la tâche" : "annuler la commande");
+    const motif = demanderMotif(estTache(it) ? "Motif de l'annulation de la tâche (obligatoire) :" : it.lot ? "Motif de l'annulation du " + libSite(it) + " (obligatoire) :\nex. refus du traitement, logement plus à traiter…\n\nLes autres sites du bon ne sont pas touchés." : "Motif de l'annulation de la commande (obligatoire) :\nex. annulée par le bailleur, doublon, locataire parti…", estTache(it) ? "annuler la tâche" : it.lot ? "annuler ce site" : "annuler la commande");
     if (!motif) return;
-    if (!confirm("Annuler définitivement " + (estTache(it) ? "cette tâche" : "cette commande") + " ?\n\nMotif : " + motif
+    if (!confirm("Annuler définitivement " + (estTache(it) ? "cette tâche" : it.lot ? "le " + libSite(it) : "cette commande") + " ?" + (it.lot ? "\nLes autres sites du bon ne sont pas touchés, et ce site ne bloquera plus la facture du bon." : "") + "\n\nMotif : " + motif
       + (avecAgenda.length ? "\n\n" + avecAgenda.length + " passage(s) dans l'agenda : les rendez-vous seront retirés." : "")
       + (avecKizeo ? "\n\n" + avecKizeo + " formulaire(s) Kizeo déjà envoyé(s), à supprimer à la main dans Kizeo :\n" + kizeo.join("\n") : ""))) return;
     if ($("#plClient")) viderDossier();
@@ -624,7 +626,7 @@ async function annulerDossier(it, suite) {
       // Les rapports encore attendus quittent Gestion rapports (les rapports déjà revenus restent)
       const attendus = ps.filter(p => p.kizeoPush && p.passageId).map(p => p.passageId);
       if (attendus.length && window._supprimerAttentesRapport) await window._supprimerAttentesRapport(it.id, attendus);
-      showToast("Commande annulée");
+      showToast(it.lot ? "Site " + (it.lot.rang || "") + " annulé · les autres sites continuent" : "Commande annulée");
     } catch (e) {
       showToast("Erreur à l'annulation : " + e.message, true);
       return;
