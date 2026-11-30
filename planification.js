@@ -2293,18 +2293,27 @@ const AVANT_EN_COURS = ["À traiter", "Nouveau", "", undefined, null];
 function rendreRecapMS(lotId) {
   const m = sitesActifs(lotId), annules = membresDuLot(lotId).filter(x => x.statut === "Annulé");
   const b_ = (cls, t) => `<span class="pl-etat pl-${cls}">${t}</span>`;
-  const lignesAnnulees = annules.map(x => `<tr style="opacity:.55;"><td class="pl-cercle">${esc(x.lot.rang || "?")}</td><td style="text-align:left;"><b>${esc(nomSite(x))}</b>${x.motifAnnulation ? `<div class="pl-note">${esc(x.motifAnnulation)}</div>` : ""}</td><td colspan="4">${b_("na", "site annulé")}</td></tr>`);
+  const lignesAnnulees = annules.map(x => `<tr style="opacity:.55;"><td class="pl-cercle">${esc(x.lot.rang || "?")}</td><td style="text-align:left;"><b>${esc(nomSite(x))}</b>${x.motifAnnulation ? `<div class="pl-note">${esc(x.motifAnnulation)}</div>` : ""}</td><td colspan="5">${b_("na", "site annulé")}</td></tr>`);
+  // Client et locataire à part (30/11) : ✓ quand tous les passages datés du site sont annoncés
+  const etatNotifSite = (x, champ) => {
+    const ns = actifs(x).filter(p => !p.jumeau).map(p => norm(x, p)).filter(Boolean);
+    if (!ns.length) return b_("na", "–");
+    const rs = ns.map(n => window.notifPassage(x, n, champ));
+    if (rs.every(r => window.notifOk(r))) return b_("ok", rs.some(r => r && r.manuel) ? "✓ autrement" : "✓");
+    if (champ === "notifLocataire" && !x.emailClient && !rs.some(Boolean)) return b_("na", "pas d'email");
+    return rs.some(r => r && r.change) ? b_("att", "! date changée") : b_("ko", "✕");
+  };
   const lignes = m.map(x => {
     const mp = manquesPlanification(x), mn = manquesNotification(x);
     const enCours = !AVANT_EN_COURS.includes(x.statut);
     return `<tr><td class="pl-cercle">${esc(x.lot.rang || "?")}</td><td style="text-align:left;"><b>${esc(nomSite(x))}</b>${x.adresse ? `<div class="pl-note">${esc(x.adresse)}</div>` : ""}</td>
-      <td>${mp.length ? b_("ko", "✕ " + mp.length + " à faire") : b_("ok", "✓")}</td><td>${!actifs(x).length ? b_("na", "–") : mn.length ? b_("att", "! à faire") : b_("ok", "✓")}</td>
+      <td>${mp.length ? b_("ko", "✕ " + mp.length + " à faire") : b_("ok", "✓")}</td><td>${etatNotifSite(x, "notifBailleur")}</td><td>${etatNotifSite(x, "notifLocataire")}</td>
       <td>${x.statut === "En attente" ? b_("att", "⏸ en attente") : enCours ? b_("ok", "En cours") : mp.length ? b_("na", "reste en Planification") : b_("att", "passera En cours")}</td>
       <td><button class="pl-btn petit" data-site="${esc(x.id)}">Voir</button></td></tr>`;
   });
   $(".pl-corps").innerHTML = `
     <p class="pl-intro">Chaque site passe « En cours » dès qu'il est planifié, sans attendre les autres. Les sites pas encore prêts restent en Planification : tu y reviens quand tu as les dates.</p>
-    <table class="pl-table pl-recap"><thead><tr><th>N°</th><th>Site</th><th>Passages, agenda & Kizeo</th><th>Notifications</th><th>Après « Terminer »</th><th></th></tr></thead><tbody>${lignes.join("") + lignesAnnulees.join("")}</tbody></table>
+    <table class="pl-table pl-recap"><thead><tr><th>N°</th><th>Site</th><th>Passages, agenda & Kizeo</th><th>Client</th><th>Locataire</th><th>Statut</th><th></th></tr></thead><tbody>${lignes.join("") + lignesAnnulees.join("")}</tbody></table>
     <p class="pl-note" style="margin-top:12px;">La facture du bon partira quand le 1er passage de chaque site sera fait (Suivi, À facturer).</p>`;
   document.querySelectorAll(".pl-corps [data-site]").forEach(b => b.onclick = () => { etat.ms.site = b.dataset.site; allerEtapeMs(2); });
   pied(`<button class="pl-btn" data-a="prec">← Précédent</button><span class="pl-espace"></span><button class="pl-btn prim" data-a="fin">Terminer</button>`);
