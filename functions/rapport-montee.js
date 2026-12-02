@@ -117,20 +117,50 @@ function resultat(l) {
   return { cle: "inconnu", texte: "Non renseigné", couleur: M.GRIS };
 }
 
-// Fusion des deux passages, logement par logement (clé : n° de logement, à défaut le nom)
+// Texte comparable : minuscules, sans accents ni espaces superflus
+const norm = (v) => String(v || "").trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ");
+// Valeur de remplissage saisie faute de mieux (« nc », « ? », « - »…) = pas de valeur (02/12, Eybens)
+const remplissage = (v) => /^(n\.?\s?c\.?|\?+|-+|\/+|x+|inconnu|neant|sans)?$/.test(norm(v));
+const vraiNumero = (v) => remplissage(v) ? "" : norm(v);
+const vraiNom = (v) => remplissage(v) ? "" : norm(v);
+const aRepasser = (x) => !!x && (x.statut === "absent" || x.statut === "inaccessible");
+
+// Fusion des deux passages, logement par logement.
+// Le 2nd passage ne reprend que les absents et non accessibles du 1er : une de ses lignes n'est
+// rapprochée que d'un logement à repasser, une seule fois. Rapprochement par vrai n° de logement,
+// sinon nom + étage, sinon nom seul. Les n° de remplissage (« nc ») ne servent jamais de clé :
+// avec 10 logements en « nc », toutes les lignes du 2nd passage tombaient sur le même (02/12, Eybens).
 function fusionner(r1, r2) {
-  const cle = (x) => (x.numero || "").toLowerCase() || ("nom:" + x.nom.toLowerCase());
-  const logements = [];
-  const index = new Map();
-  ((r1 && r1.lignes) || []).forEach((l, i) => { const x = lireLigne(l, i); const lg = { numero: x.numero, etage: x.etage, nom: x.nom, p1: x }; logements.push(lg); index.set(cle(x), lg); });
+  const logements = ((r1 && r1.lignes) || []).map((l, i) => { const x = lireLigne(l, i); return { numero: x.numero, etage: x.etage, nom: x.nom, p1: x }; });
+  const trouver = (x, candidats) => {
+    const num = vraiNumero(x.numero), nom = norm(x.nom), etage = norm(x.etage);
+    return (num && candidats.find(lg => vraiNumero(lg.numero) === num))
+      || candidats.find(lg => norm(lg.nom) === nom && norm(lg.etage) === etage)
+      || (vraiNom(x.nom) && candidats.filter(lg => norm(lg.nom) === nom).length === 1 && candidats.find(lg => norm(lg.nom) === nom))
+      || null;
+  };
   ((r2 && r2.lignes) || []).forEach((l, i) => {
     const x = lireLigne(l, i);
-    const lg = index.get(cle(x));
-    if (lg) { lg.p2 = x; if (!lg.etage) lg.etage = x.etage; if (!lg.nom) lg.nom = x.nom; }
-    else { const n = { numero: x.numero, etage: x.etage, nom: x.nom, p2: x }; logements.push(n); index.set(cle(x), n); }
+    const libres = logements.filter(lg => lg.p1 && lg.p2 === undefined);
+    // D'abord les logements à repasser ; à défaut (1er passage corrigé après coup), un autre logement
+    // seulement sur un vrai n° ou un vrai nom identique avec le même étage
+    const autres = libres.filter(lg => !aRepasser(lg.p1));
+    const num = vraiNumero(x.numero), nom = vraiNom(x.nom);
+    const lg = trouver(x, libres.filter(lg => aRepasser(lg.p1)))
+      || (num && autres.find(lg => vraiNumero(lg.numero) === num))
+      || (nom && autres.find(lg => norm(lg.nom) === nom && norm(lg.etage) === norm(x.etage)))
+      || null;
+    if (lg) {
+      lg.p2 = x;
+      if (!vraiNumero(lg.numero) && vraiNumero(x.numero)) lg.numero = x.numero; // n° complété au 2nd passage
+      if (!lg.etage) lg.etage = x.etage;
+      if (!vraiNom(lg.nom) && vraiNom(x.nom)) lg.nom = x.nom;
+    } else logements.push({ numero: x.numero, etage: x.etage, nom: x.nom, p2: x });
   });
   // Pas de 2nd passage du tout (aucun absent) : on le note pour le libellé
   if (!r2) logements.forEach(lg => { lg.p2 = undefined; });
+  // 2nd passage fait, logement traité ou refusé au 1er : non concerné (pas « Absent » ni « Pas de 2nd passage »)
+  else logements.forEach(lg => { if (lg.p2 === undefined && lg.p1 && !aRepasser(lg.p1)) lg.p2 = null; });
   const num = (v) => { const n = parseFloat(String(v).replace(",", ".")); return isNaN(n) ? Infinity : n; };
   logements.sort((a, b) => num(a.numero) - num(b.numero) || String(a.numero).localeCompare(String(b.numero)));
   logements.forEach(lg => {
