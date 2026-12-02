@@ -130,39 +130,49 @@ const aRepasser = (x) => !!x && (x.statut === "absent" || x.statut === "inaccess
 // rapprochée que d'un logement à repasser, une seule fois. Rapprochement par vrai n° de logement,
 // sinon nom + étage, sinon nom seul. Les n° de remplissage (« nc ») ne servent jamais de clé :
 // avec 10 logements en « nc », toutes les lignes du 2nd passage tombaient sur le même (02/12, Eybens).
+// Seul l'étage est toujours connu avec certitude : un logement inconnu au 1er passage (ni n° ni nom,
+// porte non numérotée, locataire absent) est retrouvé par son étage, dans l'ordre d'envoi au 2nd
+// passage, même si le technicien a trouvé le nom ou le n° entre-temps.
 function fusionner(r1, r2) {
   const logements = ((r1 && r1.lignes) || []).map((l, i) => { const x = lireLigne(l, i); return { numero: x.numero, etage: x.etage, nom: x.nom, p1: x }; });
-  const trouver = (x, candidats) => {
-    const num = vraiNumero(x.numero), nom = norm(x.nom), etage = norm(x.etage);
-    return (num && candidats.find(lg => vraiNumero(lg.numero) === num))
-      || candidats.find(lg => norm(lg.nom) === nom && norm(lg.etage) === etage)
-      || (vraiNom(x.nom) && candidats.filter(lg => norm(lg.nom) === nom).length === 1 && candidats.find(lg => norm(lg.nom) === nom))
-      || null;
+  const lignes2 = ((r2 && r2.lignes) || []).map(lireLigne);
+  const libres = (filtre) => logements.filter(lg => lg.p1 && lg.p2 === undefined && filtre(lg));
+  const memeEtage = (lg, x) => norm(lg.etage) === norm(x.etage);
+  const inconnu = (lg) => !vraiNumero(lg.p1.numero) && !vraiNom(lg.p1.nom);
+  const attacher = (lg, x) => {
+    lg.p2 = x; x.rapproche = true;
+    if (!vraiNumero(lg.numero) && vraiNumero(x.numero)) lg.numero = x.numero; // n° complété au 2nd passage
+    if (!lg.etage) lg.etage = x.etage;
+    if (!vraiNom(lg.nom) && vraiNom(x.nom)) lg.nom = x.nom;
   };
-  ((r2 && r2.lignes) || []).forEach((l, i) => {
-    const x = lireLigne(l, i);
-    const libres = logements.filter(lg => lg.p1 && lg.p2 === undefined);
-    // D'abord les logements à repasser ; à défaut (1er passage corrigé après coup), un autre logement
-    // seulement sur un vrai n° ou un vrai nom identique avec le même étage
-    const autres = libres.filter(lg => !aRepasser(lg.p1));
-    const num = vraiNumero(x.numero), nom = vraiNom(x.nom);
-    const lg = trouver(x, libres.filter(lg => aRepasser(lg.p1)))
-      || (num && autres.find(lg => vraiNumero(lg.numero) === num))
-      || (nom && autres.find(lg => norm(lg.nom) === nom && norm(lg.etage) === norm(x.etage)))
-      || null;
-    if (lg) {
-      lg.p2 = x;
-      if (!vraiNumero(lg.numero) && vraiNumero(x.numero)) lg.numero = x.numero; // n° complété au 2nd passage
-      if (!lg.etage) lg.etage = x.etage;
-      if (!vraiNom(lg.nom) && vraiNom(x.nom)) lg.nom = x.nom;
-    } else logements.push({ numero: x.numero, etage: x.etage, nom: x.nom, p2: x });
-  });
+  // Règles de la plus sûre à la plus large ; chaque règle passe sur toutes les lignes du 2nd passage
+  // avant la suivante, pour qu'une ligne incertaine ne prenne pas la place d'une ligne sûre.
+  const regles = [
+    // 1. vrai n° identique, parmi les logements à repasser
+    (x) => vraiNumero(x.numero) && libres(lg => aRepasser(lg.p1)).find(lg => vraiNumero(lg.numero) === vraiNumero(x.numero)),
+    // 2. vrai nom + même étage, parmi les logements à repasser
+    (x) => vraiNom(x.nom) && libres(lg => aRepasser(lg.p1)).find(lg => norm(lg.nom) === norm(x.nom) && memeEtage(lg, x)),
+    // 3. logement inconnu au 1er passage, même étage, dans l'ordre (ligne inchangée ou complétée au 2nd)
+    (x) => libres(lg => aRepasser(lg.p1) && inconnu(lg)).find(lg => memeEtage(lg, x)),
+    // 4. vrai nom seul (étage corrigé), s'il est unique parmi les logements à repasser
+    (x) => { if (!vraiNom(x.nom)) return null; const c = libres(lg => aRepasser(lg.p1) && norm(lg.nom) === norm(x.nom)); return c.length === 1 ? c[0] : null; },
+    // 5. dernier à repasser restant sur cet étage (nom mal orthographié à l'un des passages)
+    (x) => { const c = libres(lg => aRepasser(lg.p1) && memeEtage(lg, x)); return c.length === 1 ? c[0] : null; },
+    // 6. 1er passage corrigé après coup : un autre logement, seulement sur un vrai n° ou un vrai nom + étage
+    (x) => libres(lg => !aRepasser(lg.p1)).find(lg => (vraiNumero(x.numero) && vraiNumero(lg.numero) === vraiNumero(x.numero))
+      || (vraiNom(x.nom) && norm(lg.nom) === norm(x.nom) && memeEtage(lg, x))),
+  ];
+  for (const regle of regles) for (const x of lignes2) if (!x.rapproche) { const lg = regle(x); if (lg) attacher(lg, x); }
+  for (const x of lignes2) if (!x.rapproche) logements.push({ numero: x.numero, etage: x.etage, nom: x.nom, p2: x });
   // Pas de 2nd passage du tout (aucun absent) : on le note pour le libellé
   if (!r2) logements.forEach(lg => { lg.p2 = undefined; });
   // 2nd passage fait, logement traité ou refusé au 1er : non concerné (pas « Absent » ni « Pas de 2nd passage »)
   else logements.forEach(lg => { if (lg.p2 === undefined && lg.p1 && !aRepasser(lg.p1)) lg.p2 = null; });
+  // Tri par étage (seule donnée toujours connue), puis n° de logement, puis ordre de saisie (02/12)
   const num = (v) => { const n = parseFloat(String(v).replace(",", ".")); return isNaN(n) ? Infinity : n; };
-  logements.sort((a, b) => num(a.numero) - num(b.numero) || String(a.numero).localeCompare(String(b.numero)));
+  const etageNum = (v) => /^(rdc|rez|0)/.test(norm(v)) ? 0 : /^(ss|sous|-)/.test(norm(v)) ? -1 : num(v);
+  const ordre = (lg) => (lg.p1 ? lg.p1.ordre : 1000 + (lg.p2 ? lg.p2.ordre : 0));
+  logements.sort((a, b) => etageNum(a.etage) - etageNum(b.etage) || num(vraiNumero(a.numero)) - num(vraiNumero(b.numero)) || ordre(a) - ordre(b));
   logements.forEach(lg => {
     lg.resultat = resultat(lg);
     // Niveau retenu : celui du passage où le logement a été traité (à défaut, le dernier renseigné)
