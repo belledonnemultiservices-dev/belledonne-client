@@ -1009,6 +1009,8 @@ async function processParsedEmail(anthropic, db, parsed, source, sourceId) {
       sourceId,
       pdfType: source.pdfType || "BC",
       createdAt: new Date().toISOString(),
+      // Réception du mail (07/12) : c'est d'elle que part l'attente dans le Suivi, pas de la date du bon
+      recuLe: (parsed.date && !isNaN(new Date(parsed.date))) ? new Date(parsed.date).toISOString() : new Date().toISOString(),
     });
     console.log(`Email: Firestore OK doc=${docRef.id}`);
   } catch(e) {

@@ -3956,8 +3956,12 @@ function dateBonValide(item) {
   if (arrivee && e > arrivee) return '';
   return e;
 }
+// Décidé le 07/12 : l'attente part de la RÉCEPTION de la demande (date du mail, `recuLe`, posée
+// par l'import email), plus de la date écrite sur le bon, souvent décalée. Repli : création de
+// la ligne dans l'app (dossier saisi à la main, ou importé avant le 07/12).
+function dateReception(item) { return item.recuLe || item.createdAt || item.dateEmission || ''; }
 function entreePlanif(item) {
-  return dateBonValide(item) || item.validatedAt || dateArrivee(item);
+  return dateReception(item);
 }
 function attentePlanif(item) { return joursOuvresDepuis(entreePlanif(item)); }
 function etapesPlanif(item) { return typeof window.etatsEtapesPlanif === 'function' ? window.etatsEtapesPlanif(item) : null; }
@@ -4185,7 +4189,7 @@ var CLS_ETAPE = { validation: 'psg-passe', planification: 'psg-prevu', pilotage:
 function etiquetteEtape(item) { var e = fileDe(item); return '<span class="psg ' + CLS_ETAPE[e] + '" style="text-decoration:none;">' + LIB_ETAPE[e] + '</span>'; }
 
 // Validation (17/11) : même référence que Planification, la date écrite sur le BC / PL, repli sur l'arrivée.
-function dateBonOuArrivee(item) { return dateBonValide(item) || dateArrivee(item); }
+function dateBonOuArrivee(item) { return dateReception(item); }
 var parAnciennete = function(x, y){ return dateBonOuArrivee(x).localeCompare(dateBonOuArrivee(y)); };
 var parRecent = function(x, y){ return String(y.updatedAt || dateArrivee(y)).localeCompare(String(x.updatedAt || dateArrivee(x))); };
 var colAttente = { titre: 'Attente', cell: function(i){ var n = joursDepuis(dateArrivee(i)); var c = n === null ? '' : n > DELAI_PLANIF_JOURS ? 'psg-retard' : n >= 2 ? 'psg-annule' : 'psg-recu'; return '<span class="psg ' + c + '" style="text-decoration:none;">' + (n === null ? '—' : n + ' j') + '</span>'; } };
@@ -4228,7 +4232,7 @@ var FILES_SUIVI = [
     reduit: true,
     colonnes: [
       { titre: 'Contrôles', cell: function(i){ var b = []; if (estDoublon(i)) b.push('<span class="psg psg-retard" title="' + titreDoublon(i).replace(/"/g, '&quot;') + '">⚠ Doublon possible</span>'); if (estIncomplet(i)) b.push('<span class="psg psg-annule" style="text-decoration:none;" title="' + manquesDe(i).join(', ') + ' manquant(s)">⚠ Incomplet</span>'); return b.length ? '<div class="frise">' + b.join('') + '</div>' : '<span class="psg psg-recu">✓ OK</span>'; } },
-      { titre: 'Attente', cell: function(i){ var n = joursOuvresDepuis(dateBonOuArrivee(i)); var c = n === null ? '' : n > DELAI_PLANIF_JOURS ? 'psg-retard' : n >= 2 ? 'psg-annule' : 'psg-recu'; return '<span class="psg ' + c + '" style="text-decoration:none;" title="Jours ouvrés depuis la date du bon (hors samedi et dimanche)">' + (n === null ? '—' : n + ' j') + '</span>'; } },
+      { titre: 'Attente', cell: function(i){ var n = joursOuvresDepuis(dateBonOuArrivee(i)); var c = n === null ? '' : n > DELAI_PLANIF_JOURS ? 'psg-retard' : n >= 2 ? 'psg-annule' : 'psg-recu'; return '<span class="psg ' + c + '" style="text-decoration:none;" title="Jours ouvrés depuis la réception de la demande (hors samedi et dimanche)">' + (n === null ? '—' : n + ' j') + '</span>'; } },
     ],
     kpis: function(l){
       var vieux = l.map(function(i){ return joursOuvresDepuis(dateBonOuArrivee(i)); }).filter(function(n){ return n !== null; });
@@ -4248,7 +4252,7 @@ var FILES_SUIVI = [
     reduit: true,
     colonnes: [
       { titre: 'Avancement', cell: avancementHtml },
-      { titre: 'Attente', cell: function(i){ var n = attentePlanif(i); var c = n === null ? '' : n > DELAI_PLANIF_JOURS ? 'psg-retard' : n >= 2 ? 'psg-annule' : 'psg-recu'; return '<span class="psg ' + c + '" style="text-decoration:none;" title="Jours ouvrés depuis la date du bon (hors samedi et dimanche)">' + (n === null ? '—' : n + ' j') + '</span>'; } },
+      { titre: 'Attente', cell: function(i){ var n = attentePlanif(i); var c = n === null ? '' : n > DELAI_PLANIF_JOURS ? 'psg-retard' : n >= 2 ? 'psg-annule' : 'psg-recu'; return '<span class="psg ' + c + '" style="text-decoration:none;" title="Jours ouvrés depuis la réception de la demande (hors samedi et dimanche)">' + (n === null ? '—' : n + ' j') + '</span>'; } },
     ],
     kpis: function(l){
       var vieux = l.map(attentePlanif).filter(function(n){ return n !== null; });
