@@ -819,13 +819,21 @@ async function parsePdfWithClaude(anthropic, pdfBase64, filename, systemPrompt) 
 }
 
 async function parseDocWithClaude(anthropic, docBuffer, filename, systemPrompt) {
-  const mammoth = require("mammoth");
+  // .DOC Word 97 (binaire, envoyés par AIH depuis décembre 2026) et .DOCX : word-extractor lit
+  // les deux ; mammoth (.docx seulement) reste en secours.
   let text;
   try {
-    const result = await mammoth.extractRawText({ buffer: docBuffer });
-    text = result.value;
-  } catch(e) {
-    throw new Error(`Impossible de lire le fichier DOC (${filename}): ${e.message}`);
+    const WordExtractor = require("word-extractor");
+    const doc = await new WordExtractor().extract(docBuffer);
+    text = doc.getBody();
+  } catch(e1) {
+    try {
+      const mammoth = require("mammoth");
+      const result = await mammoth.extractRawText({ buffer: docBuffer });
+      text = result.value;
+    } catch(e2) {
+      throw new Error(`Impossible de lire le fichier DOC (${filename}): ${e1.message} / ${e2.message}`);
+    }
   }
   if (!text || text.trim().length < 20) {
     throw new Error(`Fichier DOC vide ou illisible: ${filename}`);
