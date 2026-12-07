@@ -1066,7 +1066,7 @@ async function processSource(client, anthropic, db, source, sourceRef) {
 
   await sourceRef.update({
     lastRun: new Date().toISOString(),
-    totalProcessed: (source.totalProcessed || 0) + processed,
+    totalProcessed: (parseInt(source.totalProcessed, 10) || 0) + processed, // toujours un nombre (le 17/11, un compteur enregistré en texte se concaténait : « 0200… »)
   });
 
   return processed;
