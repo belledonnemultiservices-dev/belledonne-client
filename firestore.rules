@@ -48,6 +48,15 @@ service cloud.firestore {
     match /email-sources/{doc} { allow read, write: if isAdmin(); }
     match /kizeo-forms/{doc}        { allow read, write: if isAdmin(); }
     match /reception-rapports/{doc} { allow read, write: if isAdmin(); }
+    match /stock-produits/{doc}   { allow read, write: if isAdmin(); }
+    match /stock-mouvements/{doc} { allow read, write: if isAdmin(); }
+    match /stock-inventaires/{doc} { allow read: if isAdmin(); allow write: if false; } // écrit par la fonction stockInventaire
+    match /stock-commandes/{doc} { allow read: if isAdmin(); allow write: if false; } // écrit par la fonction stockCommande
+    // Besoins hors stock (une demande par article), créés par la fonction ; l'admin les marque traités
+    match /stock-demandes/{doc} {
+      allow read: if isAdmin();
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statut', 'traiteLe', 'traitePar']);
+    }
     match /garanties-semaines/{doc} { allow read, write: if isAdmin(); }
     match /garanties-rapports/{doc} { allow read, write: if isAdmin(); }
     match /garanties-rapports-agreges/{doc} { allow read, write: if isAdmin(); }

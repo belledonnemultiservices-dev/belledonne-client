@@ -39,7 +39,18 @@ function setup() {
   // Ils ne doivent JAMAIS apparaître (même vides) côté client.
   // Toute nouvelle page interne ajoutée à la sidebar doit venir ici, sinon elle
   // reste visible au client (cas de "Devis", ajouté le 30/09 et oublié ici).
-  const internalLinks = document.querySelectorAll('a[href="suivi.html"], a[href="facturation.html"], a[href="devis.html"]');
+  // Lien "Stock" (module Stock du local, 08/12) : injecté ici pour toutes les pages, sous "Facturation".
+  if (!document.querySelector('a.nav-item[href="stock.html"]')) {
+    const anchorS = document.querySelector('a.nav-item[href="facturation.html"]');
+    if (anchorS && anchorS.parentNode) {
+      const a = document.createElement('a');
+      a.className = 'nav-item';
+      a.href = 'stock.html';
+      a.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 2H4c-1 0-2 .9-2 2v3.01c0 .72.43 1.34 1 1.69V20c0 1.1 1.1 2 2 2h14c.9 0 2-.9 2-2V8.7c.57-.35 1-.97 1-1.69V4c0-1.1-1-2-2-2zm-5 12H9v-2h6v2zm5-7H4V4h16v3z"/></svg><span>Stock</span>';
+      anchorS.parentNode.insertBefore(a, anchorS.nextSibling);
+    }
+  }
+  const internalLinks = document.querySelectorAll('a[href="suivi.html"], a[href="facturation.html"], a[href="devis.html"], a[href="stock.html"]');
   internalLinks.forEach(el => { el.style.display = 'none'; });
 
   // Mêmes règles pour le bloc "Administration" et le badge "Espace Admin" :
@@ -153,6 +164,48 @@ function setup() {
       },
       err => console.error('suivi-badge:', err)
     );
+
+    // Pastille "Stock" : nombre de produits à commander (orange ou sous le minimum).
+    // Rouge s'il y en a au moins un sous le minimum, orange sinon.
+    const stockLinks = document.querySelectorAll('a.nav-item[href="stock.html"]');
+    if (stockLinks.length) {
+      const stockBadges = Array.from(stockLinks).map(link => { const b = makeReportBadge('#F5A623'); link.appendChild(b); return b; });
+      // + les besoins hors stock notés par les techniciens, pas encore traités.
+      // Les produits d'une commande en cours (pas encore réceptionnée) ne comptent pas.
+      let etatsStock = [], nBesoins = 0, enCommande = new Set();
+      const majStock = () => {
+        const alertes = etatsStock.filter(e => !enCommande.has(e.id) && (e.etat === 'rouge' || e.etat === 'orange'));
+        const n = alertes.length + nBesoins;
+        const rouge = alertes.some(e => e.etat === 'rouge');
+        stockBadges.forEach(b => { b.textContent = n; b.style.background = rouge ? '#E74C3C' : '#F5A623'; b.style.display = n ? '' : 'none'; });
+      };
+      import('./stock-calcul.js').then(({ calculer }) => onSnapshot(
+        collection(db, 'stock-produits'),
+        snap => { etatsStock = snap.docs.map(d => ({ id: d.id, etat: calculer(d.data()).etat })); majStock(); },
+        err => console.error('suivi-badge (stock):', err)
+      )).catch(e => console.error('suivi-badge (stock):', e));
+      import('./stock-calcul.js').then(({ produitsEnCommande }) => onSnapshot(
+        collection(db, 'stock-commandes'),
+        snap => { enCommande = produitsEnCommande(snap.docs.map(d => d.data())); majStock(); },
+        err => console.error('suivi-badge (stock commandes):', err)
+      )).catch(e => console.error('suivi-badge (stock):', e));
+      import('./stock-calcul.js').then(({ besoinsATraiter }) => onSnapshot(
+        collection(db, 'stock-demandes'),
+        snap => { nBesoins = besoinsATraiter(snap.docs.map(d => d.data())).length; majStock(); },
+        err => console.error('suivi-badge (demandes):', err)
+      )).catch(e => console.error('suivi-badge (demandes):', e));
+      // Pastille bleue « ! » : il ne reste qu'un inventaire programmé à venir (ou aucun).
+      const invBadges = Array.from(stockLinks).map(link => { const b = makeReportBadge('#3B82F6'); b.textContent = '!'; link.appendChild(b); return b; });
+      import('./stock-calcul.js').then(({ inventairesAVenir, SEUIL_INVENTAIRES }) => onSnapshot(
+        collection(db, 'stock-inventaires'),
+        snap => {
+          const n = inventairesAVenir(snap.docs.map(d => d.data())).length;
+          const alerte = n <= SEUIL_INVENTAIRES;
+          invBadges.forEach(b => { b.style.display = alerte ? '' : 'none'; b.title = n ? 'Plus qu\'un inventaire programmé : programmez les suivants' : 'Aucun inventaire programmé'; });
+        },
+        err => console.error('suivi-badge (inventaires):', err)
+      )).catch(e => console.error('suivi-badge (inventaires):', e));
+    }
 
     // Badges "Gestion rapports" : jaune (à traiter) + rouge (en retard, +1h sans rapport).
     const reportLinks = document.querySelectorAll('a.nav-item[href="gestion-rapports.html"]');

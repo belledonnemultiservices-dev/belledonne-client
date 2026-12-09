@@ -1194,6 +1194,75 @@ async function definitionFormulaire(token, formId) {
   return def;
 }
 
+// ── STOCK : INVENTAIRES PROGRAMMÉS (page Stock, 08/12/2026) ─────────
+// Programmation (agenda du technicien), envoi Kizeo 24 h avant, réception.
+// Logique dans stock-inventaire.js.
+const stockInventaire = require("./stock-inventaire").creer({ kizeoRequest, definitionFormulaire });
+
+exports.stockInventaire = functions
+  .region("europe-west1")
+  .runWith({ secrets: [GCAL_SA, KIZEO_API_TOKEN] })
+  .https.onRequest(async (req, res) => {
+    res.set("Access-Control-Allow-Origin", "*");
+    res.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+    res.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    if (req.method === "OPTIONS") { res.status(204).send(""); return; }
+    if (req.method !== "POST") { res.status(405).json({ error: "Methode non autorisee" }); return; }
+    let qui;
+    try { qui = await verifyAdmin(req); } catch(e) { res.status(e.code || 401).json({ error: e.msg || "Non autorisé" }); return; }
+    const { getFirestore } = require("firebase-admin/firestore");
+    const db = getFirestore(admin.app(), "belledonne-client");
+    try {
+      const r = await stockInventaire.action(db, GCAL_SA.value(), KIZEO_API_TOKEN.value(), req.body, qui.email || "");
+      res.status(200).json(r);
+    } catch(e) {
+      if (e && e.code && e.msg) { res.status(e.code).json({ error: e.msg }); return; }
+      console.error("stockInventaire:", e);
+      res.status(500).json({ error: e.message || String(e) });
+    }
+  });
+
+// Envoi automatique du formulaire 24 h avant l'inventaire (vérifié toutes les 15 min).
+exports.stockInventaireEnvoiAuto = functions
+  .region("europe-west1")
+  .runWith({ secrets: [KIZEO_API_TOKEN] })
+  .pubsub.schedule("every 15 minutes")
+  .timeZone("Europe/Paris")
+  .onRun(async () => {
+    const { getFirestore } = require("firebase-admin/firestore");
+    const db = getFirestore(admin.app(), "belledonne-client");
+    await stockInventaire.envoyerDus(db, KIZEO_API_TOKEN.value());
+    return null;
+  });
+
+// ── STOCK : COMMANDES ET RÉCEPTION (page Stock, 08/12/2026) ─────────
+// « Commande passée » -> formulaire Kizeo de réception pré-rempli envoyé au technicien
+// choisi ; au retour, le stock monte de ce qui est reçu. Logique dans stock-commande.js.
+const stockCommande = require("./stock-commande").creer({ kizeoRequest, definitionFormulaire });
+
+exports.stockCommande = functions
+  .region("europe-west1")
+  .runWith({ secrets: [KIZEO_API_TOKEN] })
+  .https.onRequest(async (req, res) => {
+    res.set("Access-Control-Allow-Origin", "*");
+    res.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+    res.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    if (req.method === "OPTIONS") { res.status(204).send(""); return; }
+    if (req.method !== "POST") { res.status(405).json({ error: "Methode non autorisee" }); return; }
+    let qui;
+    try { qui = await verifyAdmin(req); } catch(e) { res.status(e.code || 401).json({ error: e.msg || "Non autorisé" }); return; }
+    const { getFirestore } = require("firebase-admin/firestore");
+    const db = getFirestore(admin.app(), "belledonne-client");
+    try {
+      const r = await stockCommande.action(db, KIZEO_API_TOKEN.value(), req.body, qui.email || "");
+      res.status(200).json(r);
+    } catch(e) {
+      if (e && e.code && e.msg) { res.status(e.code).json({ error: e.msg }); return; }
+      console.error("stockCommande:", e);
+      res.status(500).json({ error: e.message || String(e) });
+    }
+  });
+
 // ── LISTER LES CHAMPS D'UN FORMULAIRE (pour le configurateur) ─────
 // Entrée : { formId }. Retourne la liste { id (field_id), libelle, type }
 // pour permettre le mapping en menus déroulants côté configurateur.
@@ -1769,6 +1838,17 @@ async function receiveKizeoSubmission(db, token, formId, dataId, origine) {
     } catch(e) {
       console.error("Kizeo: résolution technicien échouée:", e.message);
     }
+  }
+
+  // ── Circuit Stock : inventaire du local programmé depuis la page Stock (08/12/2026).
+  // refInterne = stock-inventaire::{id}. La signature (contrôlée plus haut) prouve
+  // que la fiche a été remplie.
+  if (refInterne.startsWith(stockInventaire.PREFIXE)) {
+    return await stockInventaire.recevoir(db, refInterne, fields, technicien, dataId);
+  }
+  // Circuit Stock : réception d'une commande (stock-reception::{id}), même contrôle de signature.
+  if (refInterne.startsWith(stockCommande.PREFIXE)) {
+    return await stockCommande.recevoir(db, refInterne, fields, technicien, dataId);
   }
 
   // ── Circuit Campagnes (bâtiment > passage 1 ou 2), distinct des deux autres

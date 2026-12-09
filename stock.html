@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stock du local — Belledonne Multiservices</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --navy:#0D1B2A;--navy-mid:#1A2E42;--navy-light:#243B52;
+    --green:#2ECC8F;--green-dark:#1DA870;--green-pale:#E8F9F2;
+    --amber:#F5A623;--red:#E74C3C;
+    --text:#0D1B2A;--text-mid:#4A6078;--text-muted:#8FA4B8;
+    --border:rgba(13,27,42,0.09);--surface:#FFFFFF;--bg:#F2F5F8;
+    --sidebar-w:240px;--radius:14px;--radius-sm:8px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;}
+
+  .sidebar{width:var(--sidebar-w);background:var(--navy);height:100vh;position:fixed;top:0;left:0;display:flex;flex-direction:column;z-index:100;}
+  .sidebar-logo{padding:28px 24px 24px;border-bottom:1px solid rgba(255,255,255,0.07);}
+  .logo-mark{display:flex;align-items:center;gap:10px;}
+  .logo-icon{width:36px;height:36px;background:var(--green);border-radius:10px;display:flex;align-items:center;justify-content:center;}
+  .logo-icon svg{width:18px;height:18px;}
+  .logo-name{font-family:'Syne',sans-serif;font-size:13px;font-weight:700;color:#fff;}
+  .logo-tagline{font-size:10px;color:rgba(255,255,255,0.4);letter-spacing:0.05em;text-transform:uppercase;margin-top:2px;}
+  .sidebar-client{margin:16px 16px 0;background:rgba(255,255,255,0.05);border-radius:var(--radius-sm);padding:12px 14px;}
+  .client-label{font-size:10px;color:rgba(255,255,255,0.35);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:4px;}
+  .client-name{font-size:13px;font-weight:500;color:#fff;}
+  .client-contract{font-size:11px;color:var(--green);margin-top:2px;}
+  .sidebar-nav{padding:20px 12px;flex:1;overflow-y:auto;}
+  .nav-group-label{font-size:9px;text-transform:uppercase;letter-spacing:0.1em;color:rgba(255,255,255,0.25);padding:0 12px;margin-bottom:6px;margin-top:18px;}
+  .nav-group-label:first-child{margin-top:0;}
+  .nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:var(--radius-sm);font-size:13px;color:rgba(255,255,255,0.55);cursor:pointer;transition:all 0.15s;margin-bottom:2px;text-decoration:none;}
+  .nav-item:hover{background:rgba(255,255,255,0.07);color:rgba(255,255,255,0.85);}
+  .nav-item.active{background:var(--green);color:var(--navy);font-weight:500;}
+  .nav-badge{margin-left:auto;background:var(--amber);color:#fff;font-size:10px;font-weight:600;padding:1px 6px;border-radius:10px;}
+  .nav-item svg{width:16px;height:16px;flex-shrink:0;opacity:0.8;}
+  .sidebar-footer{padding:16px 12px;border-top:1px solid rgba(255,255,255,0.07);}
+  .footer-user{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:var(--radius-sm);cursor:pointer;}
+  .footer-user:hover{background:rgba(255,255,255,0.05);}
+  .f-avatar{width:32px;height:32px;border-radius:50%;background:var(--navy-light);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:var(--green);flex-shrink:0;}
+  .footer-name{font-size:12px;font-weight:500;color:rgba(255,255,255,0.8);}
+  .footer-role{font-size:10px;color:rgba(255,255,255,0.3);}
+
+  .main{margin-left:var(--sidebar-w);flex:1;display:flex;flex-direction:column;}
+  .topbar{background:var(--surface);border-bottom:1px solid var(--border);padding:0 32px;height:64px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:50;}
+  .breadcrumb{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-muted);}
+  .breadcrumb span:last-child{color:var(--text);font-weight:500;}
+  .date-chip{font-size:12px;color:var(--text-muted);background:var(--bg);border:1px solid var(--border);padding:6px 12px;border-radius:20px;}
+  .content{padding:32px;flex:1;}
+  .page-header{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:28px;}
+  .page-title{font-family:'Syne',sans-serif;font-size:24px;font-weight:700;margin-bottom:4px;}
+  .page-sub{font-size:14px;color:var(--text-muted);}
+
+  .btn-primary{display:inline-flex;align-items:center;gap:8px;background:var(--navy);color:#fff;border:none;padding:11px 20px;border-radius:var(--radius-sm);font-size:13px;font-weight:500;font-family:'DM Sans',sans-serif;cursor:pointer;transition:background 0.15s;}
+  .btn-primary:hover{background:var(--navy-mid);}
+  .btn-primary svg{width:16px;height:16px;}
+  /* MODAL */
+  .modal-overlay{display:none;position:fixed;inset:0;background:rgba(13,27,42,0.5);z-index:200;align-items:center;justify-content:center;}
+  .modal-overlay.open{display:flex;}
+  .modal{background:var(--surface);border-radius:var(--radius);width:560px;max-width:95vw;box-shadow:0 24px 60px rgba(13,27,42,0.2);animation:fadeUp 0.2s ease;}
+  .modal-header{padding:22px 26px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
+  .modal-title{font-family:'Syne',sans-serif;font-size:17px;font-weight:700;}
+  .modal-close{width:32px;height:32px;border:none;background:var(--bg);border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--text-mid);font-size:18px;}
+  .modal-close:hover{background:#E5EAF0;}
+  .modal-body{padding:24px 26px;}
+  .modal-footer{padding:16px 26px 22px;display:flex;gap:10px;justify-content:flex-end;}
+
+  .form-group{margin-bottom:16px;}
+  .form-label{display:block;font-size:12px;font-weight:500;color:var(--text-mid);margin-bottom:6px;text-transform:uppercase;letter-spacing:0.05em;}
+  .form-input{width:100%;height:42px;padding:0 14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg);font-family:'DM Sans',sans-serif;font-size:14px;color:var(--text);outline:none;transition:border-color 0.15s;}
+  .form-input:focus{border-color:var(--green);background:#fff;box-shadow:0 0 0 3px rgba(46,204,143,0.12);}
+  .form-select{width:100%;height:42px;padding:0 14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg);font-family:'DM Sans',sans-serif;font-size:14px;color:var(--text);outline:none;cursor:pointer;}
+  .form-select:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(46,204,143,0.12);}
+  .form-textarea{width:100%;padding:10px 14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg);font-family:'DM Sans',sans-serif;font-size:14px;color:var(--text);outline:none;resize:vertical;min-height:72px;transition:border-color 0.15s;}
+  .form-textarea:focus{border-color:var(--green);background:#fff;box-shadow:0 0 0 3px rgba(46,204,143,0.12);}
+
+  .upload-row{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  .upload-box{border:2px dashed var(--border);border-radius:var(--radius-sm);padding:16px;text-align:center;cursor:pointer;transition:border-color 0.15s,background 0.15s;position:relative;}
+  .upload-box:hover,.upload-box.dragover{border-color:var(--green);background:var(--green-pale);}
+  .upload-box input[type="file"]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;}
+  .upload-box-label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:4px;}
+  .upload-box-label.fiche{color:var(--green-dark);}
+  .upload-box-label.fds{color:var(--red);}
+  .upload-box-sub{font-size:11px;color:var(--text-muted);}
+  .upload-chosen{font-size:11px;font-weight:500;margin-top:6px;display:none;}
+  .upload-chosen.fiche{color:var(--green-dark);}
+  .upload-chosen.fds{color:var(--red);}
+
+  .btn-cancel{height:40px;padding:0 18px;border:1px solid var(--border);background:transparent;border-radius:var(--radius-sm);font-family:'DM Sans',sans-serif;font-size:13px;color:var(--text-mid);cursor:pointer;}
+  .btn-cancel:hover{background:var(--bg);}
+  .btn-save{height:40px;padding:0 22px;border:none;background:var(--navy);border-radius:var(--radius-sm);font-family:'DM Sans',sans-serif;font-size:13px;font-weight:500;color:#fff;cursor:pointer;display:flex;align-items:center;gap:8px;}
+  .btn-save:hover{background:var(--navy-mid);}
+
+  .toast{position:fixed;bottom:28px;right:28px;background:var(--navy);color:#fff;padding:12px 20px;border-radius:var(--radius-sm);font-size:13px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px rgba(13,27,42,0.2);z-index:300;transform:translateY(80px);opacity:0;transition:transform 0.3s ease,opacity 0.3s ease;}
+  .toast.show{transform:translateY(0);opacity:1;}
+  .toast svg{width:16px;height:16px;color:var(--green);flex-shrink:0;}
+
+  .section-hidden{display:none;}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(12px);}to{opacity:1;transform:translateY(0);}}
+  .admin-badge{margin:12px 16px 0;background:rgba(245,166,35,0.15);border:1px solid rgba(245,166,35,0.3);border-radius:var(--radius-sm);padding:8px 12px;display:flex;align-items:center;gap:8px;}
+  .admin-badge svg{width:14px;height:14px;color:var(--amber);flex-shrink:0;}
+  .admin-badge span{font-size:11px;font-weight:600;color:var(--amber);text-transform:uppercase;letter-spacing:0.06em;}
+  /* SEARCH */
+  .search-bar{display:flex;gap:12px;margin-bottom:20px;align-items:center;}
+  .search-wrap{flex:1;position:relative;max-width:400px;}
+  .search-wrap svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--text-muted);pointer-events:none;}
+  .search-input{width:100%;height:42px;padding:0 14px 0 40px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);font-family:'DM Sans',sans-serif;font-size:14px;color:var(--text);outline:none;transition:border-color 0.15s;}
+  .search-input:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(46,204,143,0.12);}
+  .search-input::placeholder{color:var(--text-muted);}
+  .filter-select{height:42px;padding:0 14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);font-family:'DM Sans',sans-serif;font-size:13px;color:var(--text-mid);outline:none;cursor:pointer;}
+  .results-count{font-size:13px;color:var(--text-muted);white-space:nowrap;margin-left:auto;}
+  /* ── STOCK ── */
+  .dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex-shrink:0;}
+  .dot.rouge{background:var(--red);} .dot.orange{background:var(--amber);} .dot.ok{background:var(--green);} .dot.inconnu{background:#C5D0DB;}
+
+  .stock-table-wrap{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);overflow:auto;}
+  table.stock{width:100%;border-collapse:collapse;font-size:13px;}
+  table.stock th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:var(--text-muted);font-weight:600;padding:12px 10px;border-bottom:1px solid var(--border);background:#FAFBFC;white-space:nowrap;}
+  table.stock td{padding:11px 10px;border-bottom:1px solid var(--border);vertical-align:middle;}
+  table.stock tr:last-child td{border-bottom:none;}
+  table.stock tr:hover td{background:#FAFBFC;}
+  .main{min-width:0;}
+  table.stock td:first-child{min-width:210px;padding-left:16px;}
+  table.stock th:first-child{padding-left:16px;}
+  table.stock td:nth-child(2){width:1%;}
+  .ibtn.hist{padding:0 8px;}
+  table.stock tr.grp td{background:#F6F8FA;padding:9px 16px;border-bottom:1px solid var(--border);}
+  table.stock tr.grp:hover td{background:#F6F8FA;}
+  .cmd-card,.inv-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px 18px 8px;margin-bottom:24px;}
+  .entete-btns{display:flex;gap:10px;align-items:center;}
+  .btn-reglage{position:relative;display:inline-flex;align-items:center;gap:7px;background:var(--surface);color:var(--text);border:1px solid var(--border);padding:10px 16px;border-radius:var(--radius-sm);font-size:13px;font-weight:500;font-family:'DM Sans',sans-serif;cursor:pointer;}
+  .btn-reglage:hover{background:#F6F8FA;}
+  .btn-reglage svg{width:16px;height:16px;}
+  .btn-reglage .pastille{position:absolute;top:-6px;right:-6px;background:#3B82F6;color:#fff;border-radius:9px;font-size:10px;font-weight:700;min-width:18px;height:18px;line-height:18px;text-align:center;}
+  .cmd-head{display:flex;align-items:center;gap:10px;margin-bottom:6px;}
+  .cmd-titre{font-size:14px;font-weight:600;}
+  .cmd-total{font-size:12px;color:var(--text-muted);}
+  .split{display:grid;grid-template-columns:minmax(0,1fr) 34px;gap:16px;align-items:start;}
+  .split.ouvert{grid-template-columns:minmax(0,1fr) 400px;}
+  .onglet{position:sticky;top:84px;height:220px;border:1px solid var(--border);background:var(--surface);border-radius:10px;cursor:pointer;writing-mode:vertical-rl;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:600;color:var(--text);display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 0;}
+  .onglet:hover{background:#F6F8FA;}
+  .onglet .nb{writing-mode:horizontal-tb;background:#F5A623;color:#fff;border-radius:9px;font-size:10px;min-width:18px;height:18px;line-height:18px;text-align:center;padding:0 5px;}
+  .onglet .nb.rouge{background:var(--red);}
+  .split.ouvert .onglet{display:none;}
+  .split:not(.ouvert) .cmd-card{display:none;}
+  .cmd-card{position:sticky;top:84px;max-height:calc(100vh - 104px);overflow-y:auto;margin-bottom:0;}
+  .fermer{border:none;background:none;cursor:pointer;color:var(--text-muted);font-size:15px;padding:2px 4px;}
+  .fermer:hover{color:var(--text);}
+  .inv-recu{display:flex;align-items:center;gap:8px;font-size:12px;color:#1D4ED8;background:#EFF5FF;border-radius:6px;padding:7px 10px;margin:4px 0 8px;}
+  .inv-recu .fermer{margin-left:auto;color:#1D4ED8;font-size:13px;}
+  .cmd-ligne{display:grid;grid-template-columns:8px 1fr auto;column-gap:10px;row-gap:1px;align-items:center;padding:8px 0;border-top:1px solid var(--border);font-size:13px;}
+  .cmd-ligne .cmd-reste{grid-column:2;grid-row:2;}
+  .cmd-ligne .cmd-qte{grid-column:3;grid-row:1 / span 2;}
+  .cmd-ligne .dot{width:7px;height:7px;}
+  .cmd-nom{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .cmd-reste{color:var(--text-muted);font-size:12px;}
+  .cmd-ligne.rouge .cmd-reste{color:var(--red);}
+  .cmd-qte{font-weight:600;text-align:right;white-space:nowrap;}
+  .dot.besoin{background:#6B7F95;}
+  .besoin-titre{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);padding:12px 0 4px;border-top:1px solid var(--border);}
+  .cmd-ligne.besoin .cmd-qte{display:flex;gap:4px;justify-content:flex-end;font-weight:400;}
+  .dot.attente{background:#B8C4D0;}
+  .cmd-ligne.attente .cmd-nom{color:var(--text-mid);}
+  .cmd-ligne.attente .cmd-qte{display:flex;gap:6px;justify-content:flex-end;font-weight:400;}
+  .cmd-ligne.attente .err{color:var(--red);}
+  .cc-ligne{display:grid;grid-template-columns:20px 1fr 90px 110px;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--border);font-size:13px;}
+  .cc-ligne input[type=number]{width:80px;height:30px;border:1px solid var(--border);border-radius:6px;padding:0 8px;font-family:inherit;font-size:13px;text-align:right;}
+  .cc-ligne .u{white-space:nowrap;}
+  #mCmd .modal-body{max-height:calc(100vh - 220px);overflow-y:auto;}
+  .cc-titre{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin:14px 0 2px;}
+  .cmd-rien{padding:4px 0 8px;font-size:13px;color:var(--green-dark);}
+  .inv-ligne{display:grid;grid-template-columns:1fr 1.3fr auto;align-items:center;gap:12px;padding:7px 0;border-top:1px solid var(--border);font-size:13px;}
+  .inv-etat{font-size:12px;color:var(--text-muted);}
+  .inv-etat.att{color:#C27C0E;} .inv-etat.err{color:var(--red);}
+  .inv-alerte{font-size:12px;color:#1D4ED8;background:#EFF5FF;border-radius:6px;padding:6px 10px;margin:2px 0 8px;}
+  .inv-vide{padding:4px 0 8px;font-size:13px;color:var(--text-muted);}
+  .lien{border:none;background:none;padding:2px 4px;font-family:'DM Sans',sans-serif;font-size:12px;color:var(--text-mid);cursor:pointer;text-decoration:underline;text-decoration-color:rgba(13,27,42,.2);text-underline-offset:3px;}
+  .lien:hover{color:var(--text);} .lien.rouge{color:var(--red);}
+  .lien.fort{font-weight:600;color:var(--text);text-decoration:none;}
+  .sec-titre{font-size:14px;font-weight:600;margin-bottom:10px;}
+  table.stock .r{text-align:right;}
+  .stk{font-weight:600;font-size:15px;}
+  .stk.rouge{color:var(--red);} .stk.orange{color:#C27C0E;}
+  table.stock tr.grp td{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--text-mid);}
+  .p-nom{font-weight:600;color:var(--text);}
+  .p-meta{font-size:11px;color:var(--text-muted);margin-top:2px;}
+  .num{font-variant-numeric:tabular-nums;white-space:nowrap;}
+  .num strong{font-size:15px;}
+  .u{color:var(--text-muted);font-size:12px;}
+  .acts{display:flex;gap:6px;justify-content:flex-end;}
+  .ibtn{height:28px;padding:0 10px;border:none;border-radius:6px;cursor:pointer;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:500;background:#EBF0F5;color:#1A2E42;white-space:nowrap;}
+  .ibtn:hover{background:#DCE4EC;}
+  .ibtn.go{background:var(--navy);color:#fff;} .ibtn.go:hover{background:var(--navy-mid);}
+  .ibtn.del{background:#FDECEA;color:#E74C3C;}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;}
+  .hint{font-size:12px;color:var(--text-muted);margin-top:6px;line-height:1.5;}
+  .calc{background:var(--bg);border-radius:var(--radius-sm);padding:10px 14px;font-size:12px;color:var(--text-mid);line-height:1.6;}
+  .seg{display:flex;gap:4px;background:var(--bg);border-radius:var(--radius-sm);padding:4px;margin-bottom:16px;}
+  .seg button{flex:1;height:34px;border:none;border-radius:6px;background:transparent;font-family:'DM Sans',sans-serif;font-size:13px;color:var(--text-mid);cursor:pointer;}
+  .seg button.on{background:var(--navy);color:#fff;}
+  .seg button:disabled{opacity:.4;cursor:not-allowed;}
+  .histo{max-height:360px;overflow:auto;}
+  .histo-row{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);font-size:13px;}
+  .histo-row:last-child{border-bottom:none;}
+  .histo-date{width:120px;flex-shrink:0;color:var(--text-muted);font-size:12px;}
+  .loading{padding:40px;text-align:center;color:var(--text-muted);font-size:14px;}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-mark">
+      <div class="logo-icon"><svg viewBox="0 0 24 24" fill="white"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg></div>
+      <div><div class="logo-name">BELLEDONNE</div><div class="logo-tagline">Multiservices</div></div>
+    </div>
+  </div>
+        <div class="sidebar-client">
+    
+    <div class="client-name" id="sideClientName">—</div>
+    <div class="client-contract" id="sideClientId"></div>
+  </div>
+  <div class="admin-badge"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/></svg><span>Espace Admin</span></div>
+  <nav class="sidebar-nav">
+    <div class="nav-group-label">Principal</div>
+    <a class="nav-item" href="dashboard.html"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg><span>Tableau de bord</span></a>
+    <a class="nav-item" id="navSuiviItem" href="suivi.html"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/></svg><span>Suivi interventions</span></a>
+    <a class="nav-item" href="rapports.html"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zM8 15h8v2H8zm0-4h8v2H8z"/></svg><span>Rapports d'intervention</span></a>
+    <a class="nav-item" href="garanties-client.html"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/></svg><span>Garanties</span></a>
+    <a class="nav-item" href="reportings.html"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/></svg><span>Reportings campagnes</span></a>
+    <a class="nav-item" href="devis.html"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg><span>Devis</span></a>
+    <a class="nav-item" href="facturation.html"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z"/></svg><span>Facturation</span></a>
+    <a class="nav-item active" href="stock.html"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 2H4c-1 0-2 .9-2 2v3.01c0 .72.43 1.34 1 1.69V20c0 1.1 1.1 2 2 2h14c.9 0 2-.9 2-2V8.7c.57-.35 1-.97 1-1.69V4c0-1.1-1-2-2-2zm-5 12H9v-2h6v2zm5-7H4V4h16v3z"/></svg><span>Stock</span></a>
+    <a class="nav-item" href="absents.html"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 13h-2v-2h2v2zm0-4h-2V7h2v4z"/></svg><span>Absents / Annulations</span></a>
+    <div class="nav-group-label">Documentation</div>
+    <a class="nav-item" href="produits.html"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 11H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2zm2-7h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z"/></svg><span>Fiches produits & FDS</span></a>
+    <a class="nav-item" href="protocoles.html"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11z"/></svg><span>Protocoles d'intervention</span></a>
+    <div id="adminNav" style="display:none;">
+      <div class="nav-group-label" style="color:rgba(245,166,35,0.6);">Administration</div>
+        <a class="nav-item" href="admin.html"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg><span>Comptes clients</span></a>
+      <a class="nav-item" href="contacts.html"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg><span>Contacts & notifs</span></a>
+    <a class="nav-item" href="techniciens.html"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg><span>Techniciens</span></a>
+    <a class="nav-item" href="imports.html"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg><span>Import email</span></a>
+    </div>
+  </nav>
+  <div class="sidebar-footer">
+    <div class="footer-user">
+      <div class="f-avatar" id="sideAvatar">—</div>
+      <div><div class="footer-name" id="sideFooterName">—</div><div class="footer-role" id="sideFooterRole">Client</div></div>
+    </div>
+    <button onclick="handleLogout()" style="width:100%;margin-top:8px;padding:8px 12px;border:none;background:rgba(255,255,255,0.06);color:rgba(255,255,255,0.5);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:8px;" onmouseover="this.style.background='rgba(231,76,60,0.15)';this.style.color='#E74C3C'" onmouseout="this.style.background='rgba(255,255,255,0.06)';this.style.color='rgba(255,255,255,0.5)'">
+      <svg viewBox="0 0 24 24" fill="currentColor" style="width:14px;height:14px;flex-shrink:0;"><path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"/></svg>
+      Se déconnecter
+    </button>
+  </div>
+</aside>
+
+<div class="main">
+  <header class="topbar">
+    <div class="breadcrumb"><span>Espace admin</span><span>›</span><span>Stock</span></div>
+    <div class="date-chip" id="dateChip"></div>
+  </header>
+
+  <div class="content">
+    <div class="page-header">
+      <div>
+        <div class="page-title">Stock du local</div>
+        <div class="page-sub" id="pageSub">Produits suivis au local, avec minimum et stock cible.</div>
+      </div>
+      <div class="entete-btns">
+      <button class="btn-reglage" id="btnInvGest" title="Programmation des inventaires et formulaires Kizeo">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+        Inventaires<span class="pastille" id="invPastille" style="display:none;">!</span>
+      </button>
+      <button class="btn-primary" id="btnAjouter">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+        Ajouter un produit
+      </button>
+      </div>
+    </div>
+
+
+
+    <div class="split" id="split">
+      <div class="gauche">
+    <div class="sec-titre">Tout le stock</div>
+    <div class="search-bar">
+      <div class="search-wrap">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+        <input class="search-input" type="text" id="searchInput" placeholder="Rechercher un produit..." />
+      </div>
+      <select class="filter-select" id="filterCat"><option value="">Tous les types</option></select>
+      <span class="results-count" id="resultsCount"></span>
+    </div>
+
+    <div class="stock-table-wrap">
+      <table class="stock">
+        <thead><tr><th>Produit</th><th class="r">Stock</th><th class="r">Minimum</th><th class="r">Cible</th><th></th></tr></thead>
+        <tbody id="tbody"><tr><td colspan="5" class="loading">Chargement…</td></tr></tbody>
+      </table>
+    </div>
+      </div>
+      <button class="onglet" id="onglet" title="Afficher ce qu'il faut commander">À commander <span class="nb" id="ongletNb" style="display:none;"></span></button>
+      <aside class="cmd-card" id="cmdCard">
+        <div class="cmd-head"><div class="cmd-titre">À commander</div><div class="cmd-total" id="cmdTotal"></div>
+          <div style="margin-left:auto;display:flex;gap:4px;align-items:center;"><button class="lien fort" id="btnCmd">Commande passée</button><button class="fermer" id="btnFermer" title="Replier">✕</button></div></div>
+        <div class="inv-recu" id="invRecu" style="display:none;"></div>
+        <div id="cmdListe"><div class="loading">Chargement…</div></div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL PRODUIT -->
+<div class="modal-overlay" id="mProduit">
+  <div class="modal" style="width:620px;">
+    <div class="modal-header"><div class="modal-title" id="mProduitTitre">Ajouter un produit</div><button class="modal-close" data-close>✕</button></div>
+    <div class="modal-body">
+      <div class="form-group"><label class="form-label">Nom du produit *</label><input class="form-input" id="fNom" /></div>
+      <div class="grid2">
+        <div class="form-group"><label class="form-label">Type</label><input class="form-input" id="fCat" list="dlCat" /></div>
+        <div class="form-group"><label class="form-label">Fournisseur</label><input class="form-input" id="fFour" list="dlFour" /></div>
+      </div>
+      <div class="grid3">
+        <div class="form-group"><label class="form-label">Unité comptée *</label><input class="form-input" id="fUnite" list="dlUnite" placeholder="flacon, pièce…" /></div>
+        <div class="form-group"><label class="form-label">Minimum *</label><input class="form-input" id="fMin" type="number" min="0" step="1" /></div>
+        <div class="form-group"><label class="form-label">Stock cible *</label><input class="form-input" id="fCible" type="number" min="0" step="1" /></div>
+      </div>
+      <div class="grid2">
+        <div class="form-group"><label class="form-label">Unité de commande *</label><input class="form-input" id="fUcmd" list="dlUcmd" placeholder="carton, pack, à l'unité…" /></div>
+        <div class="form-group"><label class="form-label">Unités comptées par commande *</label><input class="form-input" id="fPar" type="number" min="1" step="1" /></div>
+      </div>
+      <div class="form-group"><label class="form-label">Remarques</label><input class="form-input" id="fRem" /></div>
+      <div class="calc" id="fCalc"></div>
+    </div>
+    <div class="modal-footer"><button class="btn-cancel" id="fDel" style="margin-right:auto;color:var(--red);border-color:rgba(231,76,60,.3);">Supprimer</button><button class="btn-cancel" data-close>Annuler</button><button class="btn-save" id="fSave">Enregistrer</button></div>
+  </div>
+</div>
+
+<!-- MODAL AJUSTER -->
+<div class="modal-overlay" id="mAjust">
+  <div class="modal" style="width:480px;">
+    <div class="modal-header"><div class="modal-title" id="aTitre">Mettre à jour le stock</div><button class="modal-close" data-close>✕</button></div>
+    <div class="modal-body">
+      <div class="seg">
+        <button id="aModeCompte" class="on">Quantité comptée</button>
+        <button id="aModeRecep">Réception d'une commande</button>
+      </div>
+      <div class="form-group">
+        <label class="form-label" id="aLbl">Quantité présente au local</label>
+        <input class="form-input" id="aQte" type="number" min="0" step="1" />
+        <div class="hint" id="aHint"></div>
+      </div>
+      <div class="form-group" style="margin-bottom:0;"><label class="form-label">Note (facultatif)</label><input class="form-input" id="aNote" placeholder="ex : recompté après livraison" /></div>
+    </div>
+    <div class="modal-footer"><button class="btn-cancel" data-close>Annuler</button><button class="btn-save" id="aSave">Enregistrer</button></div>
+  </div>
+</div>
+
+<!-- MODAL INVENTAIRES (réglages) -->
+<div class="modal-overlay" id="mInvGest">
+  <div class="modal" style="width:600px;">
+    <div class="modal-header"><div class="modal-title">Inventaires</div><button class="modal-close" data-close>✕</button></div>
+    <div class="modal-body">
+      <div class="cmd-head" style="margin-bottom:8px;">
+        <div class="cmd-total" id="invDernier"></div>
+        <div style="margin-left:auto;display:flex;gap:8px;">
+          <button class="lien" id="btnInvReglage" title="Formulaires Kizeo utilisés">Formulaires Kizeo</button>
+          <button class="lien fort" id="btnInvProg">+ Programmer</button>
+        </div>
+      </div>
+      <div class="inv-alerte" id="invAlerte" style="display:none;"></div>
+      <div id="invListe"><div class="loading">Chargement…</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL INVENTAIRE -->
+<div class="modal-overlay" id="mInv">
+  <div class="modal" style="width:480px;">
+    <div class="modal-header"><div class="modal-title" id="iTitre">Programmer un inventaire</div><button class="modal-close" data-close>✕</button></div>
+    <div class="modal-body">
+      <div class="grid2">
+        <div class="form-group"><label class="form-label">Date *</label><input class="form-input" id="iDate" type="date" /></div>
+        <div class="form-group"><label class="form-label">Heure *</label><input class="form-input" id="iHeure" type="time" value="08:00" /></div>
+      </div>
+      <div class="form-group"><label class="form-label">Technicien *</label><select class="form-select" id="iTech"></select></div>
+      <div class="calc" id="iCalc">Choisissez une date.</div>
+    </div>
+    <div class="modal-footer"><button class="btn-cancel" data-close>Annuler</button><button class="btn-save" id="iSave">Programmer</button></div>
+  </div>
+</div>
+
+<!-- MODAL COMMANDE PASSÉE -->
+<div class="modal-overlay" id="mCmd">
+  <div class="modal" style="width:560px;">
+    <div class="modal-header"><div class="modal-title">Commande passée</div><button class="modal-close" data-close>✕</button></div>
+    <div class="modal-body">
+      <div class="hint" style="margin:0 0 6px;">Coche ce qui a été commandé. Le formulaire de réception part tout de suite dans le Kizeo du technicien choisi, pré-rempli avec cette commande.</div>
+      <div class="cc-titre">Produits</div>
+      <div id="ccProduits"></div>
+      <div class="cc-ligne" style="grid-template-columns:1fr;"><select class="form-select" id="ccAjout" style="height:32px;font-size:13px;"></select></div>
+      <div id="ccBesoinsBloc"><div class="cc-titre">Demandes hors stock</div><div id="ccBesoins"></div></div>
+      <div class="form-group" style="margin-top:16px;"><label class="form-label">Qui réceptionne ? *</label><select class="form-select" id="ccTech"></select></div>
+    </div>
+    <div class="modal-footer"><button class="btn-cancel" data-close>Annuler</button><button class="btn-save" id="ccSave">Envoyer le formulaire de réception</button></div>
+  </div>
+</div>
+
+<!-- MODAL RÉGLAGE FORMULAIRE -->
+<div class="modal-overlay" id="mInvCfg">
+  <div class="modal" style="width:480px;">
+    <div class="modal-header"><div class="modal-title">Formulaires Kizeo du stock</div><button class="modal-close" data-close>✕</button></div>
+    <div class="modal-body">
+      <div class="form-group"><label class="form-label">Formulaire de réception de commande</label><select class="form-select" id="cfgFormRecep"></select>
+      <div class="hint">Un tableau des produits (Produit / Unité / Quantité commandée / Quantité reçue) et un tableau « Hors stock » (Article / Quantité / Reçu).</div></div>
+      <div class="form-group"><label class="form-label">Formulaire d'inventaire</label><select class="form-select" id="cfgForm"></select>
+      <div class="hint">Le formulaire doit être déclaré dans « Formulaires Kizeo » avec sa référence interne et sa signature reliées. Il doit contenir un tableau avec une colonne « produit » et une colonne « quantité ».</div></div>
+    </div>
+    <div class="modal-footer"><button class="btn-cancel" data-close>Annuler</button><button class="btn-save" id="cfgSave">Enregistrer</button></div>
+  </div>
+</div>
+
+<!-- MODAL HISTORIQUE -->
+<div class="modal-overlay" id="mHisto">
+  <div class="modal" style="width:560px;">
+    <div class="modal-header"><div class="modal-title" id="hTitre">Historique</div><button class="modal-close" data-close>✕</button></div>
+    <div class="modal-body"><div class="histo" id="hListe"></div></div>
+  </div>
+</div>
+
+<datalist id="dlCat"></datalist><datalist id="dlFour"></datalist>
+<datalist id="dlUnite"><option value="pièce"><option value="flacon"><option value="seau"><option value="pack"><option value="carton"><option value="boîte"></datalist>
+<datalist id="dlUcmd"><option value="à l'unité"><option value="carton"><option value="pack"><option value="seau"><option value="boîte"></datalist>
+
+<div class="toast" id="toast">
+  <svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+  <span id="toastMsg"></span>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { getFirestore, collection, doc, getDoc, setDoc, updateDoc, getDocs, onSnapshot, query, where, writeBatch, deleteDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { calculer, seuilOrange, libelleQte, ETATS, inventairesAVenir, SEUIL_INVENTAIRES, besoinsATraiter, commandesEnCours, produitsEnCommande } from "./stock-calcul.js";
+
+const app = initializeApp({apiKey:"AIzaSyC4tyhE8qxOE2_6P8FPgS56XYJoTbR5qPY",authDomain:"belledonne-client.firebaseapp.com",projectId:"belledonne-client",storageBucket:"belledonne-client.firebasestorage.app",messagingSenderId:"737384028313",appId:"1:737384028313:web:700aee1467ac27d0c58008"});
+const auth = getAuth(app);
+const db = getFirestore(app, "belledonne-client");
+const COL = "stock-produits", COL_MVT = "stock-mouvements";
+
+document.getElementById('dateChip').textContent = new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+window.handleLogout = async () => { await signOut(auth); location.href = "login.html"; };
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = v => { const n = Number(String(v).replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
+const fmtDate = iso => iso ? new Date(iso).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'}) : '';
+const fmtDateH = iso => iso ? new Date(iso).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
+const SOURCES = { inventaire:'Inventaire', correction:'Comptage manuel', reception:'Réception', creation:'Création' };
+function toast(m){ $('toastMsg').textContent = m; $('toast').classList.add('show'); setTimeout(()=>$('toast').classList.remove('show'), 3200); }
+
+let produits = [], inventaires = [], techniciens = [], demandes = [], commandes = [];
+
+// Regroupement par type : les types suivent l'ordre du catalogue (premier produit de chaque type).
+const typeDe = p => (p.categorie || '').trim() || 'Sans type';
+function rangType(p) {
+  const t = typeDe(p);
+  return Math.min(...produits.filter(x => typeDe(x) === t).map(x => x.ordre ?? 999));
+}
+
+
+
+
+// ── Accès : réservé à l'admin (mêmes règles que suivi-badge.js) ──
+onAuthStateChanged(auth, async user => {
+  if (!user) { location.href = "login.html"; return; }
+  let role = null;
+  try { role = (await user.getIdTokenResult()).claims.role || null; } catch(e) {}
+  if (user.email === "belledonne.multiservices@gmail.com") role = 'admin';
+  if (!role) {
+    try { const s = await getDocs(query(collection(db,'users'), where('uid','==',user.uid))); role = s.empty ? 'client' : (s.docs[0].data().role || 'client'); } catch(e) { role = 'client'; }
+  }
+  if (role !== 'admin' && role !== 'administrateur') { location.href = "dashboard.html"; return; }
+  $('sideClientName').textContent = "Belledonne Multiservices";
+  $('sideClientId').textContent = "belledonne-admin";
+  $('sideAvatar').textContent = "BM";
+  $('sideFooterName').textContent = user.email === "belledonne.multiservices@gmail.com" ? "Belledonne Multiservices" : (user.email || "");
+  $('sideFooterRole').textContent = "Administrateur";
+  const an = $('adminNav'); if (an) an.style.display = 'block';
+  onSnapshot(collection(db, 'stock-demandes'), snap => {
+    demandes = snap.docs.map(d => ({ id: d.id, ...d.data() })); rendre();
+  }, err => console.error(err));
+  onSnapshot(collection(db, 'stock-commandes'), snap => {
+    commandes = snap.docs.map(d => ({ id: d.id, ...d.data() })); rendre();
+  }, err => console.error(err));
+  onSnapshot(collection(db, 'stock-inventaires'), snap => {
+    inventaires = snap.docs.map(d => ({ id: d.id, ...d.data() })); rendreInventaires();
+  }, err => { console.error(err); $('invListe').innerHTML = `<div class="inv-vide">Erreur : ${esc(err.message)}</div>`; });
+  onSnapshot(collection(db, COL), snap => {
+    produits = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    remplirListes(); rendre();
+  }, err => { console.error(err); $('tbody').innerHTML = `<tr><td colspan="5" class="loading">Erreur de chargement : ${esc(err.message)}</td></tr>`; });
+});
+
+function remplirListes(){
+  const cats = [...new Set(produits.map(p => p.categorie).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr'));
+  const sel = $('filterCat'), cur = sel.value;
+  sel.innerHTML = '<option value="">Tous les types</option>' + cats.map(c => `<option${c===cur?' selected':''}>${esc(c)}</option>`).join('');
+  $('dlCat').innerHTML = cats.map(c => `<option value="${esc(c)}">`).join('');
+  $('dlFour').innerHTML = [...new Set(produits.map(p => p.fournisseur).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join('');
+}
+
+function rendre(){
+  const q = $('searchInput').value.trim().toLowerCase(), cat = $('filterCat').value;
+  const lignes = produits.map(p => ({ p, c: calculer(p) }));
+
+  const invs = produits.filter(p => p.stockSource === 'inventaire' && p.stockMaj).map(p => p.stockMaj).sort();
+  $('pageSub').textContent = invs.length ? `Dernier inventaire : ${fmtDate(invs[invs.length-1])}` : "Aucun inventaire enregistré pour l'instant : le premier inventaire Kizeo fixera le stock de départ.";
+
+  // ── Bloc « À commander » : uniquement ce qui manque, le plus urgent en premier ──
+  const enCmd = produitsEnCommande(commandes);
+  const aCmd = lignes.filter(l => l.c.commande && !enCmd.has(l.p.id))
+    .sort((a,b) => ETATS[a.c.etat].rang - ETATS[b.c.etat].rang || rangType(a.p) - rangType(b.p) || (a.p.ordre ?? 999) - (b.p.ordre ?? 999));
+  const inconnus = lignes.filter(l => l.c.etat === 'inconnu').length;
+  const besoins = besoinsATraiter(demandes).sort((x,y) => (y.at||'').localeCompare(x.at||'') || x.id.localeCompare(y.id));
+  const nb = besoins.length;
+  $('cmdTotal').textContent = [aCmd.length ? `${aCmd.length} produit${aCmd.length > 1 ? 's' : ''}` : '', nb ? `${nb} demande${nb > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ');
+  const nOnglet = aCmd.length + nb;
+  $('ongletNb').textContent = nOnglet; $('ongletNb').style.display = nOnglet ? '' : 'none';
+  $('ongletNb').classList.toggle('rouge', aCmd.some(l => l.c.etat === 'rouge'));
+  const enCours = commandesEnCours(commandes).sort((a,b) => (a.createdAt||'').localeCompare(b.createdAt||''));
+  const lignesEnCours = enCours.map(c => {
+    const contenu = [...(c.lignes||[]).map(l => `${l.nom} × ${l.n}`), ...(c.demandes||[]).map(d => d.article)].join(', ');
+    const etat = c.statut === 'erreur' ? `<span class="err" title="${esc(c.erreur||'')}">Envoi impossible</span>`
+      : c.statut === 'creee' ? 'Envoi en cours…' : `<span title="Commandé le ${esc(fmtDate(c.createdAt))}">Réception : ${esc(c.technicienNom)}</span>`;
+    return `<div class="cmd-ligne attente">
+        <span class="dot attente"></span>
+        <span class="cmd-nom" title="${esc(contenu)}">${esc(contenu)}</span>
+        <span class="cmd-reste">${etat}</span>
+        <span class="cmd-qte">${c.statut === 'erreur' ? `<button class="lien" data-cmd="renvoyer" data-id="${c.id}">Renvoyer</button>` : ''}<button class="lien rouge" data-cmd="annuler" data-id="${c.id}">Annuler</button></span>
+      </div>`;
+  }).join('');
+  const lignesBesoins = besoins.map(d => `<div class="cmd-ligne besoin">
+        <span class="dot besoin"></span>
+        <span class="cmd-nom" title="${esc(d.article)}">${esc(d.article)}${d.quantite ? ` <span class="u">× ${esc(d.quantite)}</span>` : ''}</span>
+        <span class="cmd-reste">${esc(d.technicien || '')}, ${esc(fmtDate(d.at))}</span>
+        <span class="cmd-qte"><button class="lien" data-besoin="suivre" data-id="${d.id}">Suivre en stock</button><button class="lien fort" data-besoin="fait" data-id="${d.id}">Fait</button></span>
+      </div>`).join('');
+  $('cmdListe').innerHTML = !produits.length ? '<div class="cmd-rien">Aucun produit suivi.</div>'
+    : (!aCmd.length && !nb && !enCours.length) ? `<div class="cmd-rien">✓ Rien à commander${inconnus ? ` <span class="u">(${inconnus} produit${inconnus > 1 ? 's' : ''} pas encore compté${inconnus > 1 ? 's' : ''})</span>` : ''}</div>`
+    : aCmd.map(({p,c}) => `<div class="cmd-ligne ${c.etat}">
+        <span class="dot ${c.etat}"></span>
+        <span class="cmd-nom" title="${esc(p.nom)}">${esc(p.nom)}</span>
+        <span class="cmd-reste" title="Minimum : ${p.minimum}">reste ${c.stock} ${esc(libelleQte(c.stock, p.uniteComptee))}</span>
+        <span class="cmd-qte">${c.commande.n > 0 ? esc(c.commande.libelle) : '<span class="u">vérifier la cible</span>'}</span>
+      </div>`).join('')
+      + (nb ? `<div class="besoin-titre">Demandé en plus par les techniciens</div>${lignesBesoins}` : '')
+      + (enCours.length ? `<div class="besoin-titre">Commandé, en attente de réception</div>${lignesEnCours}` : '');
+  $('btnCmd').style.display = produits.length ? '' : 'none';
+
+  // ── Tableau « Tout le stock » : sobre, groupé par type ──
+  const vis = lignes
+    .filter(({p}) => (!q || (p.nom||'').toLowerCase().includes(q) || (p.fournisseur||'').toLowerCase().includes(q)) && (!cat || p.categorie === cat))
+    .sort((a,b) => rangType(a.p) - rangType(b.p) || typeDe(a.p).localeCompare(typeDe(b.p),'fr') || (a.p.ordre ?? 999) - (b.p.ordre ?? 999) || (a.p.nom||'').localeCompare(b.p.nom||'','fr'));
+  $('resultsCount').textContent = vis.length + ' produit' + (vis.length > 1 ? 's' : '');
+  if (!produits.length) { $('tbody').innerHTML = '<tr><td colspan="5" class="loading">Aucun produit. Ajoutez-en un.</td></tr>'; return; }
+  if (!vis.length) { $('tbody').innerHTML = '<tr><td colspan="5" class="loading">Aucun produit ne correspond à la recherche.</td></tr>'; return; }
+
+  let typePrec = null;
+  $('tbody').innerHTML = vis.map(({p,c}) => {
+    const t = typeDe(p), entete = t !== typePrec ? `<tr class="grp"><td colspan="5">${esc(t)}</td></tr>` : '';
+    typePrec = t;
+    const titre = p.stockMaj ? `Mis à jour le ${fmtDate(p.stockMaj)} (${SOURCES[p.stockSource] || ''})` : 'Jamais compté';
+    const stock = c.stock === null ? '<span class="u" title="Jamais compté">—</span>'
+      : `<span class="stk ${c.etat}" title="${esc(titre)}">${c.stock}</span> <span class="u">${esc(libelleQte(c.stock, p.uniteComptee))}</span>`;
+    return `${entete}<tr>
+      <td><div class="p-nom">${esc(p.nom)}</div>${p.remarques ? `<div class="p-meta">${esc(p.remarques)}</div>` : ''}</td>
+      <td class="num r">${stock}</td>
+      <td class="num r">${p.minimum} <span class="u">${esc(libelleQte(p.minimum, p.uniteComptee))}</span></td>
+      <td class="num r">${p.cible} <span class="u">${esc(libelleQte(p.cible, p.uniteComptee))}</span></td>
+      <td><div class="acts">
+        <button class="ibtn go" data-act="ajust" data-id="${p.id}">Stock</button>
+        <button class="ibtn hist" data-act="histo" data-id="${p.id}" title="Historique">🕘</button>
+        <button class="ibtn hist" data-act="edit" data-id="${p.id}" title="Modifier">✎</button>
+      </div></td></tr>`;
+  }).join('');
+}
+
+$('searchInput').addEventListener('input', rendre);
+$('filterCat').addEventListener('change', rendre);
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('.modal-overlay').classList.remove('open')));
+document.querySelectorAll('.modal-overlay').forEach(m => m.addEventListener('click', e => { if (e.target === m) m.classList.remove('open'); }));
+$('tbody').addEventListener('click', e => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const p = produits.find(x => x.id === b.dataset.id); if (!p) return;
+  ({ ajust: ouvrirAjust, histo: ouvrirHisto, edit: ouvrirProduit, del: supprimer })[b.dataset.act](p);
+});
+
+function mouvement(p, type, avant, apres, note, extra = {}) {
+  return { produitId: p.id, produitNom: p.nom, type, avant: avant ?? null, apres, unite: p.uniteComptee || '', note: note || '',
+           par: auth.currentUser?.email || '', at: new Date().toISOString(), ...extra };
+}
+
+// ── Produit : ajout / modification ──
+let editId = null;
+function ouvrirProduit(p) {
+  editId = p ? p.id : null;
+  $('mProduitTitre').textContent = p ? 'Modifier le produit' : 'Ajouter un produit';
+  $('fNom').value = p?.nom || ''; $('fCat').value = p?.categorie || ''; $('fFour').value = p?.fournisseur || 'Armosa';
+  $('fUnite').value = p?.uniteComptee || ''; $('fMin').value = p?.minimum ?? ''; $('fCible').value = p?.cible ?? '';
+  $('fUcmd').value = p?.uniteCommande || ''; $('fPar').value = p?.parCommande ?? 1; $('fRem').value = p?.remarques || '';
+  $('fDel').style.display = p ? '' : 'none';
+  majCalc(); $('mProduit').classList.add('open'); $('fNom').focus();
+}
+function lireProduit() {
+  return { nom: $('fNom').value.trim(), categorie: $('fCat').value.trim(), fournisseur: $('fFour').value.trim(),
+           uniteComptee: $('fUnite').value.trim(), minimum: num($('fMin').value), cible: num($('fCible').value),
+           uniteCommande: $('fUcmd').value.trim(), parCommande: num($('fPar').value), remarques: $('fRem').value.trim() };
+}
+function erreurProduit(f) {
+  if (!f.nom) return 'Le nom est obligatoire.';
+  if (!f.uniteComptee || !f.uniteCommande) return "L'unité comptée et l'unité de commande sont obligatoires.";
+  if (!Number.isInteger(f.minimum) || f.minimum < 0) return 'Le minimum doit être un nombre entier positif.';
+  if (!Number.isInteger(f.cible) || f.cible <= f.minimum) return 'Le stock cible doit être un entier supérieur au minimum.';
+  if (!Number.isInteger(f.parCommande) || f.parCommande < 1) return "Le nombre d'unités par commande doit être un entier d'au moins 1.";
+  return '';
+}
+function majCalc() {
+  const f = lireProduit(), err = erreurProduit(f);
+  if (err) { $('fCalc').textContent = err; return; }
+  const ex = calculer({ ...f, stock: f.minimum });
+  $('fCalc').innerHTML = `Pastille orange dès <strong>${seuilOrange(f)} ${esc(libelleQte(2, f.uniteComptee, true))}</strong>, rouge sous <strong>${f.minimum}</strong>.<br>`
+    + `Exemple : s'il en reste ${f.minimum}, l'app proposera <strong>${esc(ex.commande.libelle)}</strong>, soit ${ex.commande.apres} après livraison.`;
+}
+['fUnite','fMin','fCible','fUcmd','fPar'].forEach(id => $(id).addEventListener('input', majCalc));
+$('btnAjouter').addEventListener('click', () => ouvrirProduit(null));
+$('fDel').addEventListener('click', async () => { const p = produits.find(x => x.id === editId); if (!p) return; $('mProduit').classList.remove('open'); await supprimer(p); });
+$('fSave').addEventListener('click', async () => {
+  const f = lireProduit(), err = erreurProduit(f);
+  if (err) { alert(err); return; }
+  const now = new Date().toISOString(), b = writeBatch(db);
+  if (editId) {
+    b.update(doc(db, COL, editId), { ...f, updatedAt: now });
+  } else {
+    const ref = doc(collection(db, COL));
+    const ordre = Math.max(0, ...produits.map(p => p.ordre || 0)) + 1;
+    b.set(ref, { ...f, stock: null, stockMaj: null, stockSource: null, ordre, createdAt: now, updatedAt: now });
+  }
+  try { await b.commit(); $('mProduit').classList.remove('open'); toast(editId ? 'Produit mis à jour' : 'Produit ajouté'); }
+  catch(e) { console.error(e); alert('Erreur : ' + e.message); }
+});
+
+async function supprimer(p) {
+  if (!confirm(`Supprimer « ${p.nom} » du suivi de stock ?\nL'historique de ses mouvements est conservé.`)) return;
+  try { await deleteDoc(doc(db, COL, p.id)); toast('Produit supprimé'); } catch(e) { alert('Erreur : ' + e.message); }
+}
+
+// ── Ajustement du stock : comptage manuel ou réception ──
+let ajustP = null, mode = 'compte';
+function ouvrirAjust(p) {
+  ajustP = p; $('aTitre').textContent = p.nom; $('aQte').value = ''; $('aNote').value = '';
+  const inconnu = p.stock === null || p.stock === undefined;
+  $('aModeRecep').disabled = inconnu;
+  $('aModeRecep').title = inconnu ? "Comptez d'abord le stock présent : la réception s'ajoute à un stock connu." : '';
+  choisirMode('compte'); $('mAjust').classList.add('open'); $('aQte').focus();
+}
+function choisirMode(m) {
+  mode = m; const p = ajustP;
+  $('aModeCompte').classList.toggle('on', m === 'compte'); $('aModeRecep').classList.toggle('on', m === 'recep');
+  const parUnite = p.parCommande > 1 && !/unit/i.test(p.uniteCommande || '');
+  $('aLbl').textContent = m === 'compte' ? `Quantité présente au local (en ${libelleQte(2, p.uniteComptee, true)})`
+                                         : `Quantité reçue (en ${libelleQte(2, parUnite ? p.uniteCommande : p.uniteComptee, true)})`;
+  majHint();
+}
+function majHint() {
+  const p = ajustP, v = num($('aQte').value), actuel = p.stock ?? null;
+  const parUnite = p.parCommande > 1 && !/unit/i.test(p.uniteCommande || '');
+  let txt = actuel === null ? 'Stock actuel : jamais compté.' : `Stock actuel : ${actuel} ${libelleQte(actuel, p.uniteComptee, true)}.`;
+  if (Number.isInteger(v) && v >= 0) {
+    const apres = mode === 'compte' ? v : actuel + v * (parUnite ? p.parCommande : 1);
+    const c = calculer({ ...p, stock: apres });
+    txt += ` Après enregistrement : ${apres} ${libelleQte(apres, p.uniteComptee, true)} (${ETATS[c.etat].libelle.toLowerCase()}).`;
+  }
+  $('aHint').textContent = txt;
+}
+$('aModeCompte').addEventListener('click', () => choisirMode('compte'));
+$('aModeRecep').addEventListener('click', () => { if (!$('aModeRecep').disabled) choisirMode('recep'); });
+$('aQte').addEventListener('input', majHint);
+$('aSave').addEventListener('click', async () => {
+  const p = ajustP, v = num($('aQte').value);
+  if (!Number.isInteger(v) || v < 0) { alert('Indiquez un nombre entier positif.'); return; }
+  const parUnite = p.parCommande > 1 && !/unit/i.test(p.uniteCommande || '');
+  const avant = p.stock ?? null;
+  const apres = mode === 'compte' ? v : avant + v * (parUnite ? p.parCommande : 1);
+  const type = mode === 'compte' ? 'correction' : 'reception';
+  const now = new Date().toISOString(), b = writeBatch(db);
+  b.update(doc(db, COL, p.id), { stock: apres, stockMaj: now, stockSource: type, updatedAt: now });
+  b.set(doc(collection(db, COL_MVT)), mouvement(p, type, avant, apres, $('aNote').value.trim(),
+        mode === 'recep' ? { recu: v, recuUnite: parUnite ? p.uniteCommande : p.uniteComptee } : {}));
+  try { await b.commit(); $('mAjust').classList.remove('open'); toast(`Stock mis à jour : ${apres} ${libelleQte(apres, p.uniteComptee, true)}`); }
+  catch(e) { console.error(e); alert('Erreur : ' + e.message); }
+});
+
+// ── Besoins hors stock notés par les techniciens ──
+$('cmdListe').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-besoin]'); if (!b) return;
+  const d = demandes.find(x => x.id === b.dataset.id); if (!d) return;
+  if (b.dataset.besoin === 'suivre') { ouvrirProduit(null); $('fNom').value = d.article; return; }
+  b.disabled = true;
+  try { await updateDoc(doc(db, 'stock-demandes', d.id), { statut: 'traite', traiteLe: new Date().toISOString(), traitePar: auth.currentUser?.email || '' }); toast('Demande traitée'); }
+  catch(err) { alert(err.message); b.disabled = false; }
+});
+
+// ── Inventaires programmés (envoi Kizeo 24 h avant, géré par la fonction stockInventaire) ──
+const URL_INV = "https://europe-west1-belledonne-client.cloudfunctions.net/stockInventaire";
+const jourLong = iso => new Date(iso).toLocaleDateString('fr-FR', { weekday:'long', day:'numeric', month:'long' });
+const jourCourt = iso => new Date(iso).toLocaleDateString('fr-FR', { weekday:'short', day:'2-digit', month:'2-digit' }).replace(/^./, c => c.toUpperCase());
+const heureCourte = iso => new Date(iso).toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' }).replace(':', 'h');
+const debutInv = i => i.debutLe || `${i.date}T${i.heure}:00`;
+async function appelInv(body) {
+  const r = await fetch(URL_INV, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + await auth.currentUser.getIdToken() }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('Erreur ' + r.status));
+  return j;
+}
+
+function rendreInventaires() {
+  const aVenir = inventairesAVenir(inventaires).length;
+  $('invAlerte').textContent = aVenir ? "Plus qu'un inventaire programmé : pense à programmer les suivants." : "Aucun inventaire programmé : programme les prochains.";
+  $('invAlerte').style.display = aVenir <= SEUIL_INVENTAIRES ? '' : 'none';
+  $('invPastille').style.display = aVenir <= SEUIL_INVENTAIRES ? '' : 'none';
+  $('btnInvGest').title = aVenir <= SEUIL_INVENTAIRES ? $('invAlerte').textContent || 'Programme les prochains inventaires' : 'Programmation des inventaires et formulaires Kizeo';
+  const actifs = inventaires.filter(i => ['programme','envoye','erreur'].includes(i.statut)).sort((a,b) => debutInv(a).localeCompare(debutInv(b)));
+  const recus = inventaires.filter(i => i.statut === 'recu').sort((a,b) => (b.recuLe||'').localeCompare(a.recuLe||''));
+  const d = recus[0];
+  $('invDernier').textContent = d ? `Dernier reçu le ${fmtDate(d.recuLe)} (${d.technicienNom})` : '';
+  signalerInventaireRecu(d);
+  if (!actifs.length) { $('invListe').innerHTML = `<div class="inv-vide">Aucun inventaire programmé.</div>`; return; }
+  const maintenant = new Date().toISOString();
+  $('invListe').innerHTML = actifs.map(i => {
+    let etat, cls = '';
+    if (i.statut === 'programme') etat = `Envoi auto ${jourCourt(i.envoiPrevuLe).toLowerCase()} à ${heureCourte(i.envoiPrevuLe)}` + (i.agendaErreur ? ' · agenda non mis à jour' : (i.technicienEmail ? '' : ' · pas d\'agenda'));
+    else if (i.statut === 'envoye') { const retard = debutInv(i) < maintenant; etat = retard ? 'Envoyé, fiche pas encore rentrée' : `Envoyé ${jourCourt(i.envoyeLe).toLowerCase()} à ${heureCourte(i.envoyeLe)}`; if (retard) cls = 'att'; }
+    else { etat = 'Envoi impossible : ' + (i.erreur || 'erreur inconnue'); cls = 'err'; }
+    const btns = [
+      i.statut === 'programme' ? `<button class="lien" data-inv="modifier" data-id="${i.id}">Modifier</button>` : '',
+      i.statut !== 'envoye' ? `<button class="lien" data-inv="envoyer" data-id="${i.id}">Envoyer maintenant</button>` : '',
+      `<button class="lien rouge" data-inv="annuler" data-id="${i.id}">Annuler</button>`,
+    ].join('');
+    return `<div class="inv-ligne"><span>${esc(jourCourt(debutInv(i)))} · ${esc(i.heure.replace(':','h'))} · ${esc(i.technicienNom)}</span>
+      <span class="inv-etat ${cls}">${esc(etat)}</span><span class="acts">${btns}</span></div>`;
+  }).join('');
+}
+
+async function chargerTechniciens() {
+  if (techniciens.length) return;
+  const s = await getDocs(collection(db, 'techniciens'));
+  techniciens = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(t => t.kizeoUserId)
+    .map(t => ({ ...t, nomAff: t.nomComplet || `${t.prenom||''} ${t.nom||''}`.trim() }))
+    .sort((a,b) => a.nomAff.localeCompare(b.nomAff, 'fr'));
+}
+let invEdit = null;
+async function ouvrirInv(inv) {
+  invEdit = inv || null;
+  await chargerTechniciens();
+  $('iTitre').textContent = inv ? "Modifier l'inventaire" : 'Programmer un inventaire';
+  $('iSave').textContent = inv ? 'Enregistrer' : 'Programmer';
+  $('iTech').innerHTML = '<option value="">— Choisir —</option>' + techniciens.map(t => `<option value="${t.id}">${esc(t.nomAff)}${t.email ? '' : ' (pas d\'agenda)'}</option>`).join('');
+  $('iDate').value = inv ? inv.date : ''; $('iHeure').value = inv ? inv.heure : '08:00'; $('iTech').value = inv ? inv.technicienId : '';
+  $('iDate').min = new Date().toISOString().slice(0,10);
+  majInvCalc(); $('mInv').classList.add('open');
+}
+function majInvCalc() {
+  const date = $('iDate').value, h = $('iHeure').value || '08:00';
+  if (!date) { $('iCalc').textContent = 'Choisissez une date.'; return; }
+  const debut = new Date(`${date}T${h}:00`), envoi = new Date(debut.getTime() - 24*3600*1000);
+  $('iCalc').innerHTML = debut < new Date() ? 'Cette date est déjà passée.'
+    : envoi < new Date() ? 'Moins de 24 h avant : le formulaire partira <strong>dans le quart d\'heure</strong>.'
+    : `Rendez-vous dans l'agenda du technicien. Formulaire Kizeo envoyé automatiquement <strong>${esc(jourLong(envoi.toISOString()))} à ${esc(heureCourte(envoi.toISOString()))}</strong>.`;
+}
+['iDate','iHeure'].forEach(id => $(id).addEventListener('input', majInvCalc));
+$('btnInvProg').addEventListener('click', () => ouvrirInv(null));
+$('iSave').addEventListener('click', async () => {
+  const date = $('iDate').value, heure = $('iHeure').value, technicienId = $('iTech').value;
+  if (!date || !heure || !technicienId) { alert('Date, heure et technicien sont obligatoires.'); return; }
+  const b = $('iSave'); b.disabled = true;
+  try {
+    await appelInv(invEdit ? { op:'modifier', id: invEdit.id, date, heure, technicienId } : { op:'programmer', date, heure, technicienId });
+    $('mInv').classList.remove('open'); toast(invEdit ? 'Inventaire modifié' : 'Inventaire programmé');
+  } catch(e) { alert(e.message); }
+  b.disabled = false;
+});
+$('invListe').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-inv]'); if (!b) return;
+  const inv = inventaires.find(x => x.id === b.dataset.id); if (!inv) return;
+  if (b.dataset.inv === 'modifier') return ouvrirInv(inv);
+  if (b.dataset.inv === 'annuler' && !confirm(inv.statut === 'envoye'
+      ? `Annuler l'inventaire de ${inv.technicienNom} ?\nLe formulaire est déjà dans son Kizeo : prévenez-le de ne pas le remplir.`
+      : `Annuler l'inventaire du ${fmtDate(debutInv(inv))} (${inv.technicienNom}) ?`)) return;
+  if (b.dataset.inv === 'envoyer' && !confirm(`Envoyer le formulaire d'inventaire à ${inv.technicienNom} maintenant ?`)) return;
+  b.disabled = true;
+  try { await appelInv({ op: b.dataset.inv, id: inv.id }); toast(b.dataset.inv === 'envoyer' ? 'Formulaire envoyé' : 'Inventaire annulé'); }
+  catch(err) { alert(err.message); b.disabled = false; }
+});
+$('btnInvReglage').addEventListener('click', async () => {
+  const [fs, cfg] = await Promise.all([getDocs(collection(db, 'kizeo-forms')), getDoc(doc(db, 'config', 'stock'))]);
+  const c = cfg.exists() ? cfg.data() : {};
+  const opts = cur => '<option value="">— Choisir —</option>' + fs.docs.map(d => `<option value="${d.id}"${d.id===cur?' selected':''}>${esc(d.data().nom || d.data().formId)} (${esc(d.data().formId || '')})</option>`).join('');
+  $('cfgForm').innerHTML = opts(c.inventaireFormDocId || '');
+  $('cfgFormRecep').innerHTML = opts(c.receptionFormDocId || '');
+  $('mInvCfg').classList.add('open');
+});
+$('cfgSave').addEventListener('click', async () => {
+  try { await setDoc(doc(db, 'config', 'stock'), { inventaireFormDocId: $('cfgForm').value, receptionFormDocId: $('cfgFormRecep').value, updatedAt: new Date().toISOString() }, { merge: true }); $('mInvCfg').classList.remove('open'); toast('Formulaires enregistrés'); }
+  catch(e) { alert(e.message); }
+});
+
+// ── Commandes : « Commande passée » -> formulaire Kizeo de réception (fonction stockCommande) ──
+const URL_CMD = "https://europe-west1-belledonne-client.cloudfunctions.net/stockCommande";
+async function appelCmd(body) {
+  const r = await fetch(URL_CMD, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + await auth.currentUser.getIdToken() }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('Erreur ' + r.status));
+  return j;
+}
+const uniteCmd = (p, n) => (p.parCommande > 1 && !/unit/i.test(p.uniteCommande || '')) ? libelleQte(n, p.uniteCommande) : libelleQte(n, p.uniteComptee);
+function ligneCc(p, n, coche) {
+  return `<label class="cc-ligne" data-p="${p.id}"><input type="checkbox" ${coche ? 'checked' : ''}>
+    <span class="cmd-nom" title="${esc(p.nom)}">${esc(p.nom)}</span>
+    <input type="number" min="1" step="1" value="${n}"><span class="u">${esc(uniteCmd(p, n))}</span></label>`;
+}
+function majAjout() {
+  const deja = new Set([...document.querySelectorAll('#ccProduits [data-p]')].map(x => x.dataset.p));
+  const autres = produits.filter(p => !deja.has(p.id)).sort((a,b) => (a.nom||'').localeCompare(b.nom||'','fr'));
+  $('ccAjout').innerHTML = '<option value="">+ Ajouter un autre produit…</option>' + autres.map(p => `<option value="${p.id}">${esc(p.nom)}</option>`).join('');
+  $('ccAjout').style.display = autres.length ? '' : 'none';
+}
+$('btnCmd').addEventListener('click', async () => {
+  await chargerTechniciens();
+  const enCmd = produitsEnCommande(commandes);
+  const aCmd = produits.map(p => ({ p, c: calculer(p) })).filter(l => l.c.commande && l.c.commande.n > 0 && !enCmd.has(l.p.id))
+    .sort((a,b) => ETATS[a.c.etat].rang - ETATS[b.c.etat].rang || (a.p.ordre ?? 999) - (b.p.ordre ?? 999));
+  $('ccProduits').innerHTML = aCmd.length ? aCmd.map(({p,c}) => ligneCc(p, c.commande.n, true)).join('') : '<div class="inv-vide">Aucun produit en alerte.</div>';
+  majAjout();
+  const besoins = besoinsATraiter(demandes);
+  $('ccBesoinsBloc').style.display = besoins.length ? '' : 'none';
+  $('ccBesoins').innerHTML = besoins.map(d => `<label class="cc-ligne" data-d="${d.id}" style="grid-template-columns:20px 1fr;"><input type="checkbox" checked>
+    <span class="cmd-nom">${esc(d.article)}${d.quantite ? ` <span class="u">× ${esc(d.quantite)}</span>` : ''}</span></label>`).join('');
+  $('ccTech').innerHTML = '<option value="">— Choisir —</option>' + techniciens.map(t => `<option value="${t.id}">${esc(t.nomAff)}</option>`).join('');
+  $('mCmd').classList.add('open');
+});
+$('ccProduits').addEventListener('input', e => {
+  const l = e.target.closest('[data-p]'); if (!l || e.target.type !== 'number') return;
+  const p = produits.find(x => x.id === l.dataset.p); if (p) l.querySelector('.u').textContent = uniteCmd(p, num(e.target.value) || 1);
+});
+$('ccAjout').addEventListener('change', () => {
+  const p = produits.find(x => x.id === $('ccAjout').value); if (!p) return;
+  const vide = $('ccProduits').querySelector('.inv-vide'); if (vide) vide.remove();
+  $('ccProduits').insertAdjacentHTML('beforeend', ligneCc(p, 1, true));
+  majAjout();
+});
+$('ccSave').addEventListener('click', async () => {
+  const technicienId = $('ccTech').value;
+  const lignes = [...document.querySelectorAll('#ccProduits [data-p]')].filter(x => x.querySelector('input[type=checkbox]').checked)
+    .map(x => ({ produitId: x.dataset.p, n: num(x.querySelector('input[type=number]').value) }));
+  const ids = [...document.querySelectorAll('#ccBesoins [data-d]')].filter(x => x.querySelector('input').checked).map(x => x.dataset.d);
+  if (lignes.some(l => !Number.isInteger(l.n) || l.n <= 0)) { alert('Les quantités doivent être des nombres entiers positifs.'); return; }
+  if (!lignes.length && !ids.length) { alert('Coche au moins un produit ou une demande.'); return; }
+  if (!technicienId) { alert('Choisis qui réceptionne la commande.'); return; }
+  const b = $('ccSave'); b.disabled = true;
+  try {
+    const r = await appelCmd({ op:'commander', technicienId, lignes, demandes: ids });
+    $('mCmd').classList.remove('open');
+    if (r.statut === 'erreur') alert('Commande enregistrée, mais le formulaire n\'est pas parti : ' + r.erreur + '\nCorrige puis clique « Renvoyer ».');
+    else toast('Formulaire de réception envoyé');
+  } catch(e) { alert(e.message); }
+  b.disabled = false;
+});
+$('cmdListe').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-cmd]'); if (!b) return;
+  const c = commandes.find(x => x.id === b.dataset.id); if (!c) return;
+  if (b.dataset.cmd === 'annuler' && !confirm(c.statut === 'envoye'
+      ? `Annuler cette commande ?\nLe formulaire de réception est déjà dans le Kizeo de ${c.technicienNom} : préviens-le de ne pas le remplir.`
+      : 'Annuler cette commande ?')) return;
+  b.disabled = true;
+  try { await appelCmd({ op: b.dataset.cmd, id: c.id }); toast(b.dataset.cmd === 'renvoyer' ? 'Formulaire envoyé' : 'Commande annulée'); }
+  catch(err) { alert(err.message); b.disabled = false; }
+});
+
+// ── Panneau « À commander » (droite) : replié par défaut, s'ouvre tout seul quand un
+// inventaire Kizeo vient d'être reçu. Mémorisé dans ce navigateur seulement (confort).
+const memo = { lire: k => { try { return localStorage.getItem(k); } catch(e) { return null; } },
+               ecrire: (k, v) => { try { localStorage.setItem(k, v); } catch(e) {} } };
+function panneau(ouvrir) {
+  $('split').classList.toggle('ouvert', ouvrir);
+  memo.ecrire('stock.panneau', ouvrir ? 'ouvert' : 'ferme');
+  if (!ouvrir) marquerInventaireVu();
+}
+let invAffiche = null;
+function marquerInventaireVu() {
+  if (invAffiche) memo.ecrire('stock.inventaireVu', invAffiche.recuLe);
+  invAffiche = null; $('invRecu').style.display = 'none';
+}
+function signalerInventaireRecu(d) {
+  if (!d || !d.recuLe || (memo.lire('stock.inventaireVu') || '') >= d.recuLe) return;
+  if (invAffiche && invAffiche.recuLe === d.recuLe) return;
+  invAffiche = d;
+  const r = d.resultat || {};
+  const details = [r.comptes ? `${r.comptes} produit${r.comptes > 1 ? 's' : ''} compté${r.comptes > 1 ? 's' : ''}` : '', r.demandes ? `${r.demandes} demande${r.demandes > 1 ? 's' : ''} en plus` : ''].filter(Boolean).join(', ');
+  $('invRecu').innerHTML = `<span>Inventaire reçu le ${esc(fmtDate(d.recuLe))} de ${esc(d.technicienNom || '')}${details ? ` : ${esc(details)}` : ''}</span><button class="fermer" id="invRecuOk" title="Vu">✕</button>`;
+  $('invRecu').style.display = '';
+  $('invRecuOk').addEventListener('click', marquerInventaireVu);
+  $('split').classList.add('ouvert');
+}
+if (memo.lire('stock.panneau') === 'ouvert') $('split').classList.add('ouvert');
+$('onglet').addEventListener('click', () => panneau(true));
+$('btnFermer').addEventListener('click', () => panneau(false));
+$('btnInvGest').addEventListener('click', () => $('mInvGest').classList.add('open'));
+
+// ── Historique ──
+async function ouvrirHisto(p) {
+  $('hTitre').textContent = 'Historique : ' + p.nom; $('hListe').innerHTML = '<div class="loading">Chargement…</div>'; $('mHisto').classList.add('open');
+  try {
+    const s = await getDocs(query(collection(db, COL_MVT), where('produitId', '==', p.id)));
+    const l = s.docs.map(d => d.data()).sort((a,b) => (b.at||'').localeCompare(a.at||'')).slice(0, 50);
+    $('hListe').innerHTML = l.length ? l.map(m => {
+      const u = libelleQte(m.apres, m.unite, true);
+      const detail = m.type === 'reception' ? `+${m.recu} ${esc(libelleQte(m.recu, m.recuUnite, true))} reçu${m.recu>1?'s':''} : ${m.avant} → <strong>${m.apres}</strong> ${esc(u)}`
+                   : `${m.avant ?? '—'} → <strong>${m.apres}</strong> ${esc(u)}`;
+      return `<div class="histo-row"><div class="histo-date">${fmtDateH(m.at)}</div><div><div><strong>${esc(SOURCES[m.type] || m.type)}</strong> · ${detail}</div>`
+           + `<div class="p-meta">${esc(m.par || '')}${m.note ? ' · ' + esc(m.note) : ''}</div></div></div>`;
+    }).join('') : '<div class="loading">Aucun mouvement enregistré.</div>';
+  } catch(e) { $('hListe').innerHTML = `<div class="loading">Erreur : ${esc(e.message)}</div>`; }
+}
+</script>
+<script type="module" src="suivi-badge.js"></script>
+</body>
+</html>
