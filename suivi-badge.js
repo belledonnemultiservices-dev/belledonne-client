@@ -184,9 +184,16 @@ function setup() {
         snap => { etatsStock = snap.docs.map(d => ({ id: d.id, etat: calculer(d.data()).etat })); majStock(); },
         err => console.error('suivi-badge (stock):', err)
       )).catch(e => console.error('suivi-badge (stock):', e));
-      import('./stock-calcul.js').then(({ produitsEnCommande }) => onSnapshot(
+      // Pastille violette : commandes en attente du formulaire de réception (09/12).
+      const cmdBadges = Array.from(stockLinks).map(link => { const b = makeReportBadge('#8B5CF6'); link.appendChild(b); return b; });
+      import('./stock-calcul.js').then(({ produitsEnCommande, commandesEnCours }) => onSnapshot(
         collection(db, 'stock-commandes'),
-        snap => { enCommande = produitsEnCommande(snap.docs.map(d => d.data())); majStock(); },
+        snap => {
+          const cmds = snap.docs.map(d => d.data());
+          enCommande = produitsEnCommande(cmds); majStock();
+          const n = commandesEnCours(cmds).length;
+          cmdBadges.forEach(b => { b.textContent = n; b.style.display = n ? '' : 'none'; b.title = `${n} commande${n > 1 ? 's' : ''} en attente de réception`; });
+        },
         err => console.error('suivi-badge (stock commandes):', err)
       )).catch(e => console.error('suivi-badge (stock):', e));
       import('./stock-calcul.js').then(({ besoinsATraiter }) => onSnapshot(

@@ -143,6 +143,7 @@
   .onglet:hover{background:#F6F8FA;}
   .onglet .nb{writing-mode:horizontal-tb;background:#F5A623;color:#fff;border-radius:9px;font-size:10px;min-width:18px;height:18px;line-height:18px;text-align:center;padding:0 5px;}
   .onglet .nb.rouge{background:var(--red);}
+  .onglet .nb.violet{background:#8B5CF6;}
   .split.ouvert .onglet{display:none;}
   .split:not(.ouvert) .cmd-card{display:none;}
   .cmd-card{position:sticky;top:84px;max-height:calc(100vh - 104px);overflow-y:auto;margin-bottom:0;}
@@ -313,7 +314,7 @@
       </table>
     </div>
       </div>
-      <button class="onglet" id="onglet" title="Afficher ce qu'il faut commander">À commander <span class="nb" id="ongletNb" style="display:none;"></span></button>
+      <button class="onglet" id="onglet" title="Afficher ce qu'il faut commander">À commander <span class="nb" id="ongletNb" style="display:none;"></span><span class="nb violet" id="ongletCmd" style="display:none;"></span></button>
       <aside class="cmd-card" id="cmdCard">
         <div class="cmd-head"><div class="cmd-titre">À commander</div><div class="cmd-total" id="cmdTotal"></div>
           <div style="margin-left:auto;display:flex;gap:4px;align-items:center;"><button class="lien fort" id="btnCmd">Commander</button><button class="fermer" id="btnFermer" title="Replier">✕</button></div></div>
@@ -559,6 +560,8 @@ function rendre(){
   $('ongletNb').textContent = nOnglet; $('ongletNb').style.display = nOnglet ? '' : 'none';
   $('ongletNb').classList.toggle('rouge', aCmd.some(l => l.c.etat === 'rouge'));
   const enCours = commandesEnCours(commandes).sort((a,b) => (a.createdAt||'').localeCompare(b.createdAt||''));
+  $('ongletCmd').textContent = enCours.length; $('ongletCmd').style.display = enCours.length ? '' : 'none';
+  $('ongletCmd').title = `${enCours.length} commande${enCours.length > 1 ? 's' : ''} en attente de réception`;
   const lignesEnCours = enCours.map(c => {
     const nP = (c.lignes||[]).length, nD = (c.demandes||[]).length, ouverte = cmdOuvertes.has(c.id);
     const contenu = `Commande du ${fmtDate(c.createdAt).slice(0, 5)} · ` + [nP ? `${nP} produit${nP > 1 ? 's' : ''}` : '', nD ? `${nD} hors stock` : ''].filter(Boolean).join(', ');
