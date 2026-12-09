@@ -169,6 +169,8 @@
   .cc-ligne input[type=number]{width:80px;height:30px;border:1px solid var(--border);border-radius:6px;padding:0 8px;font-family:inherit;font-size:13px;text-align:right;}
   .cc-ligne .u{white-space:nowrap;}
   #mCmd .modal-body{max-height:calc(100vh - 220px);overflow-y:auto;}
+  .btn-wa{border:none;background:#25D366;color:#fff;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:600;padding:4px 10px;border-radius:6px;cursor:pointer;}
+  .btn-wa:hover{background:#1EBE5A;}
   .cc-titre{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin:14px 0 2px;}
   .cmd-rien{padding:4px 0 8px;font-size:13px;color:var(--green-dark);}
   .inv-ligne{display:grid;grid-template-columns:1fr 1.3fr auto;align-items:center;gap:12px;padding:7px 0;border-top:1px solid var(--border);font-size:13px;}
@@ -556,7 +558,7 @@ function rendre(){
         <span class="dot attente"></span>
         <span class="cmd-nom" title="${esc(contenu)}">${esc(contenu)}</span>
         <span class="cmd-reste">${etat}</span>
-        <span class="cmd-qte">${c.statut === 'erreur' ? `<button class="lien" data-cmd="renvoyer" data-id="${c.id}">Renvoyer</button>` : `<button class="lien" data-cmd="whatsapp" data-id="${c.id}">WhatsApp</button>`}<button class="lien rouge" data-cmd="annuler" data-id="${c.id}">Annuler</button></span>
+        <span class="cmd-qte">${c.statut === 'erreur' ? `<button class="lien" data-cmd="renvoyer" data-id="${c.id}">Renvoyer</button>` : `<button class="btn-wa" data-cmd="whatsapp" data-id="${c.id}" title="Envoyer la liste sur WhatsApp à ${esc(c.technicienNom)}">WhatsApp</button>`}<button class="lien rouge" data-cmd="annuler" data-id="${c.id}">Annuler</button></span>
       </div>`;
   }).join('');
   const lignesBesoins = besoins.map(d => `<div class="cmd-ligne besoin">
@@ -957,8 +959,8 @@ function messageCommande(c) {
   const prenom = String(c.prenom || '').trim();
   const l1 = (c.lignes || []).map(l => `- ${l.nom} : ${l.n} ${libelleQte(l.n, l.unite)}` + (l.parCommande > 1 ? ` (${l.n * l.parCommande} ${libelleQte(l.n * l.parCommande, l.uniteComptee)})` : ''));
   const l2 = (c.demandes || []).map(d => `- ${d.article}${d.quantite ? ` × ${d.quantite}` : ''}`);
-  return [`Bonjour${prenom ? ' ' + prenom : ''}, voici la commande de stock à réceptionner au local :`, '', ...l1, ...(l2.length ? ['', 'Hors stock :', ...l2] : []), '',
-    "À la livraison, remplis le formulaire Kizeo « Réception stock » (déjà dans ton Kizeo) : quantités reçues, puis signature.", 'Belledonne'].join('\n');
+  return [`Bonjour${prenom ? ' ' + prenom : ''}, voici la liste des produits à commander :`, '', ...l1, ...(l2.length ? ['', 'Hors stock :', ...l2] : []), '',
+    "Quand la commande est livrée au local, remplis le formulaire Kizeo « Réception stock » (il est déjà dans ton Kizeo) avec les quantités réceptionnées, puis signe-le : le stock se mettra à jour tout seul.", 'Belledonne'].join('\n');
 }
 async function ouvrirWhatsapp(c) {
   await chargerTechniciens();
