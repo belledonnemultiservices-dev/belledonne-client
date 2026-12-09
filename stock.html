@@ -306,7 +306,7 @@
       <button class="onglet" id="onglet" title="Afficher ce qu'il faut commander">À commander <span class="nb" id="ongletNb" style="display:none;"></span></button>
       <aside class="cmd-card" id="cmdCard">
         <div class="cmd-head"><div class="cmd-titre">À commander</div><div class="cmd-total" id="cmdTotal"></div>
-          <div style="margin-left:auto;display:flex;gap:4px;align-items:center;"><button class="lien fort" id="btnCmd">Commande passée</button><button class="fermer" id="btnFermer" title="Replier">✕</button></div></div>
+          <div style="margin-left:auto;display:flex;gap:4px;align-items:center;"><button class="lien fort" id="btnCmd">Commander</button><button class="fermer" id="btnFermer" title="Replier">✕</button></div></div>
         <div class="inv-recu" id="invRecu" style="display:none;"></div>
         <div id="cmdListe"><div class="loading">Chargement…</div></div>
       </aside>
@@ -397,9 +397,9 @@
 <!-- MODAL COMMANDE PASSÉE -->
 <div class="modal-overlay" id="mCmd">
   <div class="modal" style="width:560px;">
-    <div class="modal-header"><div class="modal-title">Commande passée</div><button class="modal-close" data-close>✕</button></div>
+    <div class="modal-header"><div class="modal-title">Commander</div><button class="modal-close" data-close>✕</button></div>
     <div class="modal-body">
-      <div class="hint" style="margin:0 0 6px;">Coche ce qui a été commandé. Le formulaire de réception part tout de suite dans le Kizeo du technicien choisi, pré-rempli avec cette commande.</div>
+      <div class="hint" style="margin:0 0 6px;">Coche ce qui est commandé. Le formulaire de réception part tout de suite dans le Kizeo du technicien choisi, puis WhatsApp s'ouvre avec la liste à lui envoyer.</div>
       <div class="cc-titre">Produits</div>
       <div id="ccProduits"></div>
       <div class="cc-ligne" style="grid-template-columns:1fr;"><select class="form-select" id="ccAjout" style="height:32px;font-size:13px;"></select></div>
@@ -407,6 +407,21 @@
       <div class="form-group" style="margin-top:16px;"><label class="form-label">Qui réceptionne ? *</label><select class="form-select" id="ccTech"></select></div>
     </div>
     <div class="modal-footer"><button class="btn-cancel" data-close>Annuler</button><button class="btn-save" id="ccSave">Envoyer le formulaire de réception</button></div>
+  </div>
+</div>
+
+<!-- MODAL WHATSAPP (liste de la commande) -->
+<div class="modal-overlay" id="mWa">
+  <div class="modal" style="width:520px;">
+    <div class="modal-header"><div class="modal-title">Envoyer la liste sur WhatsApp</div><button class="modal-close" data-close>✕</button></div>
+    <div class="modal-body">
+      <div class="form-group"><label class="form-label">Destinataire</label><div id="waNom" style="font-size:13px;margin-bottom:6px;"></div>
+        <input class="form-input" id="waTel" placeholder="Numéro WhatsApp (06…)" /></div>
+      <div class="form-group"><label class="form-label">Message</label>
+        <textarea class="form-input" id="waMsg" rows="9" style="height:auto;padding:10px;resize:vertical;line-height:1.5;"></textarea>
+        <div class="hint">WhatsApp s'ouvre sur la conversation avec ce message : il restera à appuyer sur Envoyer.</div></div>
+    </div>
+    <div class="modal-footer"><button class="btn-cancel" data-close>Plus tard</button><button class="btn-save" id="waOuvrir" style="background:#25D366;">Ouvrir dans WhatsApp</button></div>
   </div>
 </div>
 
@@ -541,7 +556,7 @@ function rendre(){
         <span class="dot attente"></span>
         <span class="cmd-nom" title="${esc(contenu)}">${esc(contenu)}</span>
         <span class="cmd-reste">${etat}</span>
-        <span class="cmd-qte">${c.statut === 'erreur' ? `<button class="lien" data-cmd="renvoyer" data-id="${c.id}">Renvoyer</button>` : ''}<button class="lien rouge" data-cmd="annuler" data-id="${c.id}">Annuler</button></span>
+        <span class="cmd-qte">${c.statut === 'erreur' ? `<button class="lien" data-cmd="renvoyer" data-id="${c.id}">Renvoyer</button>` : `<button class="lien" data-cmd="whatsapp" data-id="${c.id}">WhatsApp</button>`}<button class="lien rouge" data-cmd="annuler" data-id="${c.id}">Annuler</button></span>
       </div>`;
   }).join('');
   const lignesBesoins = besoins.map(d => `<div class="cmd-ligne besoin">
@@ -819,7 +834,7 @@ $('cfgSave').addEventListener('click', async () => {
   catch(e) { alert(e.message); }
 });
 
-// ── Commandes : « Commande passée » -> formulaire Kizeo de réception (fonction stockCommande) ──
+// ── Commandes : « Commander » -> formulaire Kizeo de réception (fonction stockCommande) ──
 const URL_CMD = "https://europe-west1-belledonne-client.cloudfunctions.net/stockCommande";
 async function appelCmd(body) {
   const r = await fetch(URL_CMD, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + await auth.currentUser.getIdToken() }, body: JSON.stringify(body) });
@@ -877,12 +892,19 @@ $('ccSave').addEventListener('click', async () => {
     $('mCmd').classList.remove('open');
     if (r.statut === 'erreur') alert('Commande enregistrée, mais le formulaire n\'est pas parti : ' + r.erreur + '\nCorrige puis clique « Renvoyer ».');
     else toast('Formulaire de réception envoyé');
+    // Liste sur WhatsApp au technicien choisi (même contenu que la commande enregistrée)
+    const t = techniciens.find(x => x.id === technicienId) || {};
+    ouvrirWhatsapp({ technicienId, technicienNom: t.nomAff,
+      lignes: lignes.map(l => { const p = produits.find(x => x.id === l.produitId) || {}; const par = (p.parCommande > 1 && !/unit/i.test(p.uniteCommande || '')) ? p.parCommande : 1;
+        return { nom: p.nom, n: l.n, unite: par > 1 ? p.uniteCommande : p.uniteComptee, parCommande: par, uniteComptee: p.uniteComptee }; }),
+      demandes: demandes.filter(d => ids.includes(d.id)).map(d => ({ article: d.article, quantite: d.quantite })) });
   } catch(e) { alert(e.message); }
   b.disabled = false;
 });
 $('cmdListe').addEventListener('click', async e => {
   const b = e.target.closest('button[data-cmd]'); if (!b) return;
   const c = commandes.find(x => x.id === b.dataset.id); if (!c) return;
+  if (b.dataset.cmd === 'whatsapp') return ouvrirWhatsapp(c);
   if (b.dataset.cmd === 'annuler' && !confirm(c.statut === 'envoye'
       ? `Annuler cette commande ?\nLe formulaire de réception est déjà dans le Kizeo de ${c.technicienNom} : préviens-le de ne pas le remplir.`
       : 'Annuler cette commande ?')) return;
@@ -920,6 +942,40 @@ if (memo.lire('stock.panneau') === 'ouvert') $('split').classList.add('ouvert');
 $('onglet').addEventListener('click', () => panneau(true));
 $('btnFermer').addEventListener('click', () => panneau(false));
 $('btnInvGest').addEventListener('click', () => $('mInvGest').classList.add('open'));
+
+// ── Liste de la commande sur WhatsApp (même principe que la relance du Suivi) ──
+// Ouvre WhatsApp sur la conversation du technicien choisi, message pré-rempli : l'envoi se
+// fait d'un clic dans WhatsApp, depuis le compte qui y est connecté.
+function numeroWhatsapp(tel) {
+  let n = String(tel || '').replace(/[^\d+]/g, '');
+  if (n.startsWith('+')) n = n.slice(1);
+  else if (n.startsWith('00')) n = n.slice(2);
+  else if (n.length === 10 && n.startsWith('0')) n = '33' + n.slice(1);
+  return n;
+}
+function messageCommande(c) {
+  const prenom = String(c.prenom || '').trim();
+  const l1 = (c.lignes || []).map(l => `- ${l.nom} : ${l.n} ${libelleQte(l.n, l.unite)}` + (l.parCommande > 1 ? ` (${l.n * l.parCommande} ${libelleQte(l.n * l.parCommande, l.uniteComptee)})` : ''));
+  const l2 = (c.demandes || []).map(d => `- ${d.article}${d.quantite ? ` × ${d.quantite}` : ''}`);
+  return [`Bonjour${prenom ? ' ' + prenom : ''}, voici la commande de stock à réceptionner au local :`, '', ...l1, ...(l2.length ? ['', 'Hors stock :', ...l2] : []), '',
+    "À la livraison, remplis le formulaire Kizeo « Réception stock » (déjà dans ton Kizeo) : quantités reçues, puis signature.", 'Belledonne'].join('\n');
+}
+async function ouvrirWhatsapp(c) {
+  await chargerTechniciens();
+  const t = techniciens.find(x => x.id === c.technicienId) || {};
+  $('waNom').textContent = c.technicienNom || t.nomAff || 'Technicien';
+  $('waTel').value = t.tel || t.telephone || '';
+  $('waMsg').value = messageCommande({ ...c, prenom: t.prenom || '' });
+  $('mWa').classList.add('open');
+}
+$('waOuvrir').addEventListener('click', () => {
+  const tel = numeroWhatsapp($('waTel').value), msg = $('waMsg').value.trim();
+  if (tel.length < 10) { alert('Numéro manquant ou incomplet : renseigne le téléphone du technicien (page Techniciens) ou saisis-le ici.'); return; }
+  if (!msg) { alert('Message vide.'); return; }
+  window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(msg), '_blank');
+  $('mWa').classList.remove('open');
+  toast('WhatsApp ouvert : appuie sur Envoyer dans la conversation');
+});
 
 // ── Historique ──
 async function ouvrirHisto(p) {
