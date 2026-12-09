@@ -171,6 +171,14 @@
   #mCmd .modal-body{max-height:calc(100vh - 220px);overflow-y:auto;}
   .btn-wa{border:none;background:#25D366;color:#fff;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:600;padding:4px 10px;border-radius:6px;cursor:pointer;}
   .btn-wa:hover{background:#1EBE5A;}
+  .cmd-ligne.cliquable{cursor:pointer;} .cmd-ligne.cliquable:hover .cmd-nom{color:var(--text);}
+  .chev{display:inline-block;width:12px;color:var(--text-muted);font-size:11px;}
+  .cmd-detail{margin:0 0 6px 18px;padding:6px 12px;background:#F6F8FA;border-radius:8px;font-size:12px;}
+  .cd-l{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--border);}
+  .cd-l:last-of-type{border-bottom:none;}
+  .cd-l strong{font-weight:600;white-space:nowrap;}
+  .cd-t{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin-top:8px;}
+  .cd-pied{color:var(--text-muted);padding-top:6px;margin-top:4px;border-top:1px solid var(--border);}
   .cc-titre{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin:14px 0 2px;}
   .cmd-rien{padding:4px 0 8px;font-size:13px;color:var(--green-dark);}
   .inv-ligne{display:grid;grid-template-columns:1fr 1.3fr auto;align-items:center;gap:12px;padding:7px 0;border-top:1px solid var(--border);font-size:13px;}
@@ -481,6 +489,7 @@ const SOURCES = { inventaire:'Inventaire', correction:'Comptage manuel', recepti
 function toast(m){ $('toastMsg').textContent = m; $('toast').classList.add('show'); setTimeout(()=>$('toast').classList.remove('show'), 3200); }
 
 let produits = [], inventaires = [], techniciens = [], demandes = [], commandes = [];
+const cmdOuvertes = new Set();  // commandes en attente dépliées (détail des produits attendus)
 
 // Regroupement par type : les types suivent l'ordre du catalogue (premier produit de chaque type).
 const typeDe = p => (p.categorie || '').trim() || 'Sans type';
@@ -551,15 +560,20 @@ function rendre(){
   $('ongletNb').classList.toggle('rouge', aCmd.some(l => l.c.etat === 'rouge'));
   const enCours = commandesEnCours(commandes).sort((a,b) => (a.createdAt||'').localeCompare(b.createdAt||''));
   const lignesEnCours = enCours.map(c => {
-    const contenu = [...(c.lignes||[]).map(l => `${l.nom} × ${l.n}`), ...(c.demandes||[]).map(d => d.article)].join(', ');
+    const nP = (c.lignes||[]).length, nD = (c.demandes||[]).length, ouverte = cmdOuvertes.has(c.id);
+    const contenu = `Commande du ${fmtDate(c.createdAt).slice(0, 5)} · ` + [nP ? `${nP} produit${nP > 1 ? 's' : ''}` : '', nD ? `${nD} hors stock` : ''].filter(Boolean).join(', ');
+    const detail = !ouverte ? '' : `<div class="cmd-detail">`
+      + (c.lignes||[]).map(l => `<div class="cd-l"><span>${esc(l.nom)}</span><strong>${l.n} ${esc(libelleQte(l.n, l.unite))}${l.parCommande > 1 ? ` <span class="u">(${l.n * l.parCommande} ${esc(libelleQte(l.n * l.parCommande, l.uniteComptee))})</span>` : ''}</strong></div>`).join('')
+      + (nD ? `<div class="cd-t">Hors stock</div>` + c.demandes.map(d => `<div class="cd-l"><span>${esc(d.article)}</span><strong>${d.quantite ? esc(d.quantite) : ''}</strong></div>`).join('') : '')
+      + `<div class="cd-pied">Réception : ${esc(c.technicienNom)}${c.envoyeLe ? ` · formulaire Kizeo envoyé le ${esc(fmtDateH(c.envoyeLe))}` : ''}</div></div>`;
     const etat = c.statut === 'erreur' ? `<span class="err" title="${esc(c.erreur||'')}">Envoi impossible</span>`
       : c.statut === 'creee' ? 'Envoi en cours…' : `<span title="Commandé le ${esc(fmtDate(c.createdAt))}">Réception : ${esc(c.technicienNom)}</span>`;
-    return `<div class="cmd-ligne attente">
+    return `<div class="cmd-ligne attente cliquable" data-voir="${c.id}" title="${ouverte ? 'Replier' : 'Voir les produits attendus'}">
         <span class="dot attente"></span>
-        <span class="cmd-nom" title="${esc(contenu)}">${esc(contenu)}</span>
+        <span class="cmd-nom"><span class="chev">${ouverte ? '▾' : '▸'}</span> ${esc(contenu)}</span>
         <span class="cmd-reste">${etat}</span>
         <span class="cmd-qte">${c.statut === 'erreur' ? `<button class="lien" data-cmd="renvoyer" data-id="${c.id}">Renvoyer</button>` : `<button class="btn-wa" data-cmd="whatsapp" data-id="${c.id}" title="Envoyer la liste sur WhatsApp à ${esc(c.technicienNom)}">WhatsApp</button>`}<button class="lien rouge" data-cmd="annuler" data-id="${c.id}">Annuler</button></span>
-      </div>`;
+      </div>${detail}`;
   }).join('');
   const lignesBesoins = besoins.map(d => `<div class="cmd-ligne besoin">
         <span class="dot besoin"></span>
@@ -902,6 +916,11 @@ $('ccSave').addEventListener('click', async () => {
       demandes: demandes.filter(d => ids.includes(d.id)).map(d => ({ article: d.article, quantite: d.quantite })) });
   } catch(e) { alert(e.message); }
   b.disabled = false;
+});
+$('cmdListe').addEventListener('click', e => {
+  if (e.target.closest('button')) return;
+  const l = e.target.closest('[data-voir]'); if (!l) return;
+  const id = l.dataset.voir; cmdOuvertes.has(id) ? cmdOuvertes.delete(id) : cmdOuvertes.add(id); rendre();
 });
 $('cmdListe').addEventListener('click', async e => {
   const b = e.target.closest('button[data-cmd]'); if (!b) return;
