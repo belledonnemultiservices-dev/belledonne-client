@@ -94,6 +94,39 @@ exports.deleteAuthUser = functions
     }
   });
 
+// ── DOSSIERS PAR BON DE COMMANDE POUR L'ESPACE CLIENT (lecture seule) ──
+// Appelé par interventions.html avec le jeton du compte connecté. Le client
+// est TOUJOURS celui du jeton (jamais celui demandé), sauf pour un admin qui
+// prévisualise. Ne renvoie que des informations présentables au client.
+exports.dossiersClient = functions
+  .region("europe-west1")
+  .https.onRequest(async (req, res) => {
+    res.set("Access-Control-Allow-Origin", "*");
+    res.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+    res.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    if (req.method === "OPTIONS") { res.status(204).send(""); return; }
+    if (req.method !== "POST") { res.status(405).json({ error: "Methode non autorisee" }); return; }
+    const m = String(req.headers.authorization || "").match(/^Bearer (.+)$/);
+    if (!m) { res.status(401).json({ error: "Jeton manquant" }); return; }
+    let decoded;
+    try { decoded = await admin.auth().verifyIdToken(m[1]); }
+    catch (e) { res.status(401).json({ error: "Jeton invalide ou expiré" }); return; }
+    const { PILOTES, construire } = require("./dossiers-client");
+    const estAdmin = decoded.email === "belledonne.multiservices@gmail.com" || decoded.role === "admin" || decoded.role === "administrateur";
+    const client = estAdmin ? String((req.body && req.body.client) || "") : String(decoded.client || "");
+    if (!client) { res.status(403).json({ error: "Compte sans client rattaché" }); return; }
+    if (!PILOTES.includes(client)) { res.status(200).json({ pilote: false }); return; }
+    try {
+      const { getFirestore } = require("firebase-admin/firestore");
+      const db = getFirestore(admin.app(), "belledonne-client");
+      const dossiers = await construire(db, client);
+      res.status(200).json({ pilote: true, client, dossiers });
+    } catch (e) {
+      console.error("dossiersClient:", e);
+      res.status(500).json({ error: "Erreur de lecture des dossiers" });
+    }
+  });
+
 // ── POSER LES CUSTOM CLAIMS (role + client) SUR UN COMPTE ─────────
 // Source de vérité pour les règles Firestore/Storage. Appelé par admin.html
 // à la création d'un compte, + mode backfill pour (re)synchroniser tous les

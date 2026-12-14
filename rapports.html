@@ -1003,6 +1003,8 @@ onAuthStateChanged(auth, async function(user) {
         const frole = document.getElementById("sideFooterRole"); if (frole) frole.textContent = "Client";
         const navSuivi = document.getElementById('navSuiviItem'); if (navSuivi) navSuivi.style.display = 'none';
         document.querySelectorAll('a.nav-item[href="devis.html"], a.nav-item[href="facturation.html"]').forEach(a => a.style.display = 'none'); // pages réservées aux admins
+        // Clients pilotes de la vue « Mes interventions » (par bon de commande, passages et rapports)
+        if (["Grenoble Habitat"].includes(p.client) && !new URLSearchParams(location.search).has("classique")) { window.location.replace("interventions.html"); return; }
         window._currentFilter = p.client;
         await loadRapports(p.client);
         const rl = document.getElementById('reportsList'); if(rl) rl.classList.add('is-client');
