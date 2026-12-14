@@ -696,6 +696,7 @@ onAuthStateChanged(auth, async function(user) {
         const fname=document.getElementById("sideFooterName"); if(fname) fname.textContent=p.client||user.email;
         const frole=document.getElementById("sideFooterRole"); if(frole) frole.textContent="Client";
         const navSuivi = document.getElementById('navSuiviItem'); if (navSuivi) navSuivi.style.display = 'none';
+        document.querySelectorAll('a.nav-item[href="devis.html"], a.nav-item[href="facturation.html"]').forEach(a => a.style.display = 'none'); // pages réservées aux admins
         window._currentClientFilter = p.client;
         await loadProtocoles(p.client);
       }

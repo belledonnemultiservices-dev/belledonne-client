@@ -725,6 +725,7 @@ onAuthStateChanged(auth, async function(user) {
         if (fname) fname.textContent = p.client || user.email;
         if (frole) frole.textContent = "Client";
         const navSuivi = document.getElementById('navSuiviItem'); if (navSuivi) navSuivi.style.display = 'none';
+        document.querySelectorAll('a.nav-item[href="devis.html"], a.nav-item[href="facturation.html"]').forEach(a => a.style.display = 'none'); // pages réservées aux admins
         window._currentClientFilter = p.client;
         await loadProduits(p.client);
       }
