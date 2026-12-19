@@ -19,6 +19,23 @@ const ETAPES_COURTES = ["Dossier", "Passages", "Notifications", "Récapitulatif"
 // Même parcours qu'un bon, sans BC ni facturation : étape 1 « Tâche », Kizeo facultatif
 // (aucun rapport par défaut), notifications facultatives et sans rappel.
 const estTache = (item) => !!item && item.clientType === "tache";
+// Verrou nature (19/12) : les imports arrivent sans nature, c'est nous qui la choisissons.
+// Un dossier (hors tâche et hors bon multi-sites) ne dépasse pas l'étape Dossier sans une
+// nature de la liste : c'est elle qui choisit le formulaire Kizeo de chaque passage.
+function natureSaisie(item) {
+  const el = document.getElementById("plNature");
+  // Champ encore à l'écran (on quitte l'étape Dossier) : sa valeur, même pas encore enregistrée
+  if (el) { const v = el.value.trim(); return v === "__new__" ? String(item.nature || "").trim() : v; }
+  return String(item.nature || "").trim();
+}
+function natureManquante(item) {
+  if (!item || estTache(item) || item.lot) return false;
+  const n = natureSaisie(item);
+  if (!n) return true;
+  const liste = window._naturesMission ? window._naturesMission() : null;
+  return !!liste && !liste.includes(n);
+}
+const MSG_NATURE = "Choisis d'abord une nature dans la liste (étape Dossier) : c'est elle qui choisit le bon formulaire Kizeo.";
 const TYPES_TACHE = { devis: "Devis", inspection: "Inspection / diagnostic", affiches: "Pose d'affiches", cles: "Récupération de clés", autre: "Autre" };
 const libTypeTache = (item) => item.typeIntervention === "autre" ? (item.typeInterventionAutre || "Autre") : (TYPES_TACHE[item.typeIntervention] || item.nature || "Tâche");
 const nomsEtapes = (item) => estTache(item) ? ["Tâche", "Passages, agenda & Kizeo", "Notifications (facultatif)", "Récapitulatif"] : estMontee(item) ? ["Dossier", "Passages, agenda & Kizeo", "Notifications & affichage", "Récapitulatif"] : ETAPES;
@@ -384,6 +401,7 @@ function rendre() {
   const item = dossier();
   if (!item) { fermer(); return; }
   if (etat.ms) return rendreMS();
+  if (etat.etape > 0 && natureManquante(item)) { etat.etape = 0; showToast(MSG_NATURE, true); }
   // On quitte (ou redessine) l'étape Dossier : la saisie pas encore enregistrée part avant
   viderDossier();
   viderPassages();
@@ -758,6 +776,7 @@ async function enregistrerDossier(item, silencieux) {
     adresse: v("plAdresse"), nomClient: v("plNom"), emailClient: v("plEmail"),
     observations: v("plObservations"), // notes internes : plus saisies ici, jamais écrasées
   };
+  if (!silencieux && natureManquante({ ...item, nature: saisie.nature })) { showToast(MSG_NATURE, true); return false; }
   if (!saisie.client) {
     // Client vidé : jamais enregistré à vide ; en automatique on enregistre le reste
     if (!silencieux) { showToast("Le client est obligatoire.", true); return false; }

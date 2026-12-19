@@ -6729,6 +6729,9 @@ const NATURES_DEFAUT = [
 ];
 const NATURE_FIELDS = ['fNature','fNatureP','fNatureE','vNature'];
 let naturesMission = NATURES_DEFAUT.slice();
+// Verrou nature (19/12) : la planification lit la liste chargée (null tant qu'elle ne l'est pas)
+let naturesChargees = false;
+window._naturesMission = () => naturesChargees ? naturesMission : null;
 
 function escAttr(v) { return String(v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
 
@@ -6795,7 +6798,7 @@ window._loadNaturesMission = async function() {
   try {
     const snap = await getDoc(doc(db, 'config', 'naturesMission'));
     const liste = snap.exists() ? snap.data().liste : null;
-    if (Array.isArray(liste) && liste.length) naturesMission = liste.slice();
+    if (Array.isArray(liste) && liste.length) { naturesMission = liste.slice(); naturesChargees = true; }
   } catch (e) { console.warn('naturesMission load', e); }
   window.refreshNatureFields();
 };
