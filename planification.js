@@ -36,6 +36,13 @@ function natureManquante(item) {
   return !!liste && !liste.includes(n);
 }
 const MSG_NATURE = "Choisis d'abord une nature dans la liste (étape Dossier) : c'est elle qui choisit le bon formulaire Kizeo.";
+// Déverrouillage (19/12) : possible après confirmation, valable pour ce dossier tant que la fenêtre reste ouverte
+function deverrouillerNature(item) {
+  if (etat && etat.natureForcee === item.id) return true;
+  const ok = confirm("⚠ Aucune nature de la liste n'est choisie pour ce dossier.\n\nSans nature, aucun formulaire Kizeo n'est proposé automatiquement : il faudra le choisir à la main, avec un risque d'envoyer le mauvais rapport au technicien.\n\nEs-tu bien sûr de vouloir déverrouiller et continuer ?");
+  if (ok && etat) etat.natureForcee = item.id;
+  return ok;
+}
 const TYPES_TACHE = { devis: "Devis", inspection: "Inspection / diagnostic", affiches: "Pose d'affiches", cles: "Récupération de clés", autre: "Autre" };
 const libTypeTache = (item) => item.typeIntervention === "autre" ? (item.typeInterventionAutre || "Autre") : (TYPES_TACHE[item.typeIntervention] || item.nature || "Tâche");
 const nomsEtapes = (item) => estTache(item) ? ["Tâche", "Passages, agenda & Kizeo", "Notifications (facultatif)", "Récapitulatif"] : estMontee(item) ? ["Dossier", "Passages, agenda & Kizeo", "Notifications & affichage", "Récapitulatif"] : ETAPES;
@@ -401,7 +408,7 @@ function rendre() {
   const item = dossier();
   if (!item) { fermer(); return; }
   if (etat.ms) return rendreMS();
-  if (etat.etape > 0 && natureManquante(item)) { etat.etape = 0; showToast(MSG_NATURE, true); }
+  if (etat.etape > 0 && natureManquante(item) && !deverrouillerNature(item)) { etat.etape = 0; showToast(MSG_NATURE, true); }
   // On quitte (ou redessine) l'étape Dossier : la saisie pas encore enregistrée part avant
   viderDossier();
   viderPassages();
@@ -776,7 +783,7 @@ async function enregistrerDossier(item, silencieux) {
     adresse: v("plAdresse"), nomClient: v("plNom"), emailClient: v("plEmail"),
     observations: v("plObservations"), // notes internes : plus saisies ici, jamais écrasées
   };
-  if (!silencieux && natureManquante({ ...item, nature: saisie.nature })) { showToast(MSG_NATURE, true); return false; }
+  if (!silencieux && natureManquante({ ...item, nature: saisie.nature }) && !deverrouillerNature(item)) { showToast(MSG_NATURE, true); return false; }
   if (!saisie.client) {
     // Client vidé : jamais enregistré à vide ; en automatique on enregistre le reste
     if (!silencieux) { showToast("Le client est obligatoire.", true); return false; }
